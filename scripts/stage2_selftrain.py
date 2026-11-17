@@ -46,6 +46,10 @@ def main() -> None:
     p.add_argument("--conf", type=float, default=0.95)
     p.add_argument("--margin", type=float, default=0.10)
     p.add_argument("--cap-per-class", type=int, default=1500)
+    p.add_argument("--slic", action="store_true")
+    p.add_argument("--slic-segments", type=int, default=2000)
+    p.add_argument("--slic-compactness", type=float, default=10.0)
+    p.add_argument("--slic-conf", type=float, default=0.80)
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--confirm-final-eval", action="store_true")
     args = p.parse_args()
@@ -100,6 +104,31 @@ def main() -> None:
     keep = (confidence >= args.conf) & (margin >= args.margin)
     keep_np = keep.numpy()
     print(f"[stage2] pseudo candidates kept: {int(keep_np.sum())}/{len(keep_np)}")
+    if args.slic:
+        from skimage.segmentation import slic as _slic
+        from scipy import stats as _stats
+        height, width = aligned.shape[:2]
+        seeds = np.zeros((height, width), dtype=np.int32)
+        seeds[target_coordinates[:, 0], target_coordinates[:, 1]] = 1
+        _bands = aligned[:, :, :3] if aligned.shape[2] >= 3 else aligned
+        segments = _slic(_bands, n_segments=int(args.slic_segments),
+                         compactness=float(args.slic_compactness),
+                         start_label=0, channel_axis=-1)
+        seg_ids = segments[target_coordinates[:, 0], target_coordinates[:, 1]]
+        pred_np = prediction.numpy()
+        conf_np = confidence.numpy()
+        majority = {}
+        for sid in np.unique(seg_ids):
+            sel = (seg_ids == sid) & (conf_np >= args.slic_conf)
+            if sel.sum() == 0:
+                continue
+            vals, counts = np.unique(pred_np[sel], return_counts=True)
+            majority[int(sid)] = int(vals[counts.argmax()])
+        refined = np.array([majority.get(int(sid), pred_np[i]) for i, sid in enumerate(seg_ids)], dtype=np.int64)
+        changed = np.mean(refined != pred_np)
+        print(f"[stage2] SLIC refined labels changed fraction: {changed:.3f}")
+        prediction = torch.from_numpy(refined)
+        keep_np = np.ones(len(refined), dtype=bool)
     kept_coordinates, kept_labels = [], []
     rng = np.random.default_rng(1237)
     for class_id in range(t.num_classes):

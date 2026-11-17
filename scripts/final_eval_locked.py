@@ -201,7 +201,7 @@ def main():
             sigmas = [float(v) for v in raw.split(',') if v.strip()]
         elif smooth_sigma > 0:
             sigmas = [smooth_sigma]
-        if sigmas:
+        if sigmas and os.environ.get('GUIDED_FILTER','').strip()!='1':
             from scipy.ndimage import gaussian_filter
             prob_map0 = np.zeros((height, width, t.num_classes), dtype='float32')
             prob_map0[coordinates[:, 0], coordinates[:, 1]] = probabilities.astype('float32')
@@ -217,26 +217,56 @@ def main():
             from scipy.ndimage import uniform_filter
             radius=int(os.environ.get('GF_RADIUS','4'))
             eps=float(os.environ.get('GF_EPS','0.01'))
-            guide=aligned.mean(axis=2).astype('float32')
+            iterations=int(os.environ.get('GF_ITER','1'))
+            _gmode=os.environ.get('GF_GUIDE','mean')
+            if _gmode=='pc1':
+                _flat=aligned.reshape(-1,aligned.shape[2]).astype('float32')
+                _step=max(1,_flat.shape[0]//5000)
+                _sample=_flat[::_step]
+                _mu=_sample.mean(axis=0)
+                _xs=_sample-_mu
+                try:
+                    _u,_s,_vt=np.linalg.svd(_xs,full_matrices=False)
+                    _v1=_vt[0]
+                    guide=((_flat-_mu)@_v1).reshape(height,width).astype('float32')
+                except Exception:
+                    guide=aligned.mean(axis=2).astype('float32')
+            else:
+                guide=aligned.mean(axis=2).astype('float32')
             guide=(guide-guide.mean())/(guide.std()+1e-6)
             size=2*radius+1
             mean_I=uniform_filter(guide,size=size,mode='nearest')
+            corr_I=uniform_filter(guide*guide,size=size,mode='nearest')
+            var_I=np.clip(corr_I-mean_I*mean_I,1e-8,None)
+            for _it in range(max(1,iterations)):
+                prob_map=np.zeros((height,width,t.num_classes),dtype='float32')
+                prob_map[coordinates[:,0],coordinates[:,1]]=probabilities.astype('float32')
+                gf_out=np.zeros((len(coordinates),t.num_classes),dtype='float64')
+                for cidx in range(t.num_classes):
+                    pch=prob_map[:,:,cidx]
+                    mean_p=uniform_filter(pch,size=size,mode='nearest')
+                    corr_Ip=uniform_filter(guide*pch,size=size,mode='nearest')
+                    cov_Ip=corr_Ip-mean_I*mean_p
+                    eps_use = eps
+                    if os.environ.get('WEAK_GF','').strip()=='1':
+                        weak_ids = {int(v) for v in os.environ.get('WEAK_GF_IDS','2,3,5').split(',') if v.strip()}
+                        if cidx in weak_ids:
+                            eps_use = eps * float(os.environ.get('WEAK_GF_FACTOR','0.5'))
+                    a=cov_Ip/(var_I+eps_use)
+                    b=mean_p-a*mean_I
+                    q=uniform_filter(a,size=size,mode='nearest')*guide+uniform_filter(b,size=size,mode='nearest')
+                    gf_out[:,cidx]=q[coordinates[:,0],coordinates[:,1]]
+                gf_out=np.clip(gf_out,1e-8,None)
+                probabilities=gf_out/gf_out.sum(axis=1,keepdims=True)
+        if os.environ.get('MAJORITY_K','').strip():
+            from scipy.ndimage import uniform_filter
+            k=int(os.environ.get('MAJORITY_K','5'))
             prob_map=np.zeros((height,width,t.num_classes),dtype='float32')
             prob_map[coordinates[:,0],coordinates[:,1]]=probabilities.astype('float32')
-            out=np.zeros((len(coordinates),t.num_classes),dtype='float64')
             for cidx in range(t.num_classes):
-                pch=prob_map[:,:,cidx]
-                mean_p=uniform_filter(pch,size=size,mode='nearest')
-                corr_I=uniform_filter(guide*guide,size=size,mode='nearest')
-                corr_Ip=uniform_filter(guide*pch,size=size,mode='nearest')
-                var_I=np.clip(corr_I-mean_I*mean_I,1e-8,None)
-                cov_Ip=corr_Ip-mean_I*mean_p
-                a=cov_Ip/(var_I+eps)
-                b=mean_p-a*mean_I
-                q=uniform_filter(a,size=size,mode='nearest')*guide+uniform_filter(b,size=size,mode='nearest')
-                out[:,cidx]=q[coordinates[:,0],coordinates[:,1]]
-            out=np.clip(out,1e-8,None)
-            probabilities=out/out.sum(axis=1,keepdims=True)
+                prob_map[:,:,cidx]=uniform_filter(prob_map[:,:,cidx],size=k,mode='nearest')
+            probabilities=prob_map[coordinates[:,0],coordinates[:,1]].astype('float64')
+            probabilities=probabilities/np.clip(probabilities.sum(axis=1,keepdims=True),1e-12,None)
         probabilities=apply_temperature(probabilities, float(os.environ.get('EVAL_TEMPERATURE',str(_d_temp))))
         source_prior=np.full(t.num_classes,1.0/t.num_classes)
         p2_iters=int(os.environ.get('P2_EM_ITERS','30'))
@@ -275,7 +305,31 @@ def main():
                 prob_iter = prob_iter / prob_iter.sum(axis=1, keepdims=True)
                 marginal = prob_iter.mean(axis=0)
                 bias = bias + eta * (np.log(target_prior) - np.log(np.clip(marginal, 1e-8, None)))
-            prediction = (logp + bias[None, :]).argmax(axis=1)
+            logp_final = logp + bias[None, :]
+            if os.environ.get("PAIR_BIAS", "").strip() == "1":
+                pairs = []
+                for part in os.environ.get("PAIRS", "3,1;5,0;6,2").split(";"):
+                    if "," in part:
+                        left, right = part.split(",")[:2]
+                        pairs.append((int(left), int(right)))
+                eta_pair = float(os.environ.get("PAIR_ETA", "0.3"))
+                for _ in range(int(os.environ.get("PAIR_ITERS", "10"))):
+                    logits_pair = logp_final - logp_final.max(axis=1, keepdims=True)
+                    prob_pair = np.exp(logits_pair)
+                    prob_pair = prob_pair / prob_pair.sum(axis=1, keepdims=True)
+                    pred_pair = prob_pair.argmax(axis=1)
+                    for left, right in pairs:
+                        count_left = float(np.sum(pred_pair == left))
+                        count_right = float(np.sum(pred_pair == right))
+                        if count_left <= 0.5 or count_right <= 0.5:
+                            continue
+                        desired = np.log(target_prior[left] / max(target_prior[right], 1e-12))
+                        current = np.log(count_left / count_right)
+                        shift = eta_pair * (desired - current)
+                        bias[left] += 0.5 * shift
+                        bias[right] -= 0.5 * shift
+                    logp_final = logp + bias[None, :]
+            prediction = logp_final.argmax(axis=1)
         else:
             prediction=adjusted.argmax(axis=1)
         confusion=np.zeros((t.num_classes,t.num_classes),dtype=np.int64)

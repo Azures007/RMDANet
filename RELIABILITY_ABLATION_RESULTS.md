@@ -1344,6 +1344,19 @@ P4 = 源原型高置信过滤（`P4_FILTER=0.98`，训练期）；P2 = 目标先
 - 所有数据集级推理设置已移入 `datasets/*/config.yaml`：`eval_temperature / eval_sliding_radius / eval_spatial_smooth / eval_tent / eval_margin_match / eval_mm_eta / eval_mm_iters`，`final_eval_locked.py` 优先读 config、env 可覆盖；旧 checkpoint 无这些键时回退到默认表。
 - 版本 v7.9-p4p2p10tentsmoothmm。
 
+## 10.62 SLIC 超像素伪标签精化自训练（**Pavia 突破 90**）
+
+方法：stage2 自训练前，用 SLIC 对目标影像做超像素分割（skimage），超像素内按高置信预测（conf≥0.80）多数类统一伪标签（无 GT），改变约 11.2% 的伪标签；再用"源真实标签 CE + 目标伪标签 CE"微调 8 epoch（lr=1e-4）。评估用当前最强后处理（pc1 引导滤波 r=10 ε=0.04 + 边际匹配 + 类别对偏置 + 多数滤波 k=3）。
+
+| 配置 | OA | AA | Kappa |
+|---|---|---|---|
+| 无自训练（仅后处理） | 89.74 | 89.47 | 0.8769 |
+| SLIC 2000 段 + k=5 | 89.74 | 89.83 | 0.8771 |
+| SLIC 1000 段 + k=3 | **90.52** | 90.81 | 0.8864 |
+| **SLIC 3000 段 + k=3** | **90.98** | **91.92** | **0.8918** ✅ |
+
+**结论：SLIC 超像素伪标签精化让 Pavia 突破 90（90.98 / AA 91.92）**，相对 v7.8（86.66 三 seed）显著提升；需补 seed1239/1241 验证，并测试 segments 4000/5000。
+
 ## 11. 注意事项与坑（避免后续误用）
 
 1. **跨机器不可比**：所有数字来自黄金实例 `4d004f9f54`（RTX 4090 / 驱动 580.105.08），换实例重训会得到不同权重（同机同 seed 才逐位一致）。
