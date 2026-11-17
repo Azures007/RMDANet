@@ -2093,6 +2093,13 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         selected_state = copy.deepcopy(candidates[0]["state"])
     student.load_state_dict(selected_state, strict=True)
     teacher.load_state_dict(selected_state, strict=True)
+    if bool(getattr(args, "online_slic", False)):
+        try:
+            _run_online_slic_finetune(student, teacher, args, device,
+                                      source_loader.dataset, target_loader.dataset)
+            teacher.load_state_dict(student.state_dict(), strict=True)
+        except Exception as exc:
+            print(f"[online-slic] skipped: {exc}")
     base_record = {
         "epoch": 0,
         "score": float(candidates[0]["score"]),
