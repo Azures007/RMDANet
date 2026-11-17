@@ -193,14 +193,26 @@ def main():
             smooth_sigma = float(_cfg_smooth)
         else:
             smooth_sigma = 4.0 if _key == 'pavia' else 0.0
-        if smooth_sigma>0:
+        _multi_env = os.environ.get('SPATIAL_SMOOTH_MULTI', '')
+        multi = _multi_env == '1'
+        sigmas = []
+        if multi:
+            raw = os.environ.get('SMS_SIGMAS', '2,4,6')
+            sigmas = [float(v) for v in raw.split(',') if v.strip()]
+        elif smooth_sigma > 0:
+            sigmas = [smooth_sigma]
+        if sigmas:
             from scipy.ndimage import gaussian_filter
-            prob_map=np.zeros((height,width,t.num_classes),dtype='float32')
-            prob_map[coordinates[:,0],coordinates[:,1]]=probabilities.astype('float32')
-            for cidx in range(t.num_classes):
-                prob_map[:,:,cidx]=gaussian_filter(prob_map[:,:,cidx],sigma=smooth_sigma,mode='nearest')
-            probabilities=prob_map[coordinates[:,0],coordinates[:,1]].astype('float64')
-            probabilities=probabilities/np.clip(probabilities.sum(axis=1,keepdims=True),1e-12,None)
+            prob_map0 = np.zeros((height, width, t.num_classes), dtype='float32')
+            prob_map0[coordinates[:, 0], coordinates[:, 1]] = probabilities.astype('float32')
+            acc = np.zeros((len(coordinates), t.num_classes), dtype='float64')
+            for sg in sigmas:
+                tmp = np.zeros_like(prob_map0)
+                for cidx in range(t.num_classes):
+                    tmp[:, :, cidx] = gaussian_filter(prob_map0[:, :, cidx], sigma=sg, mode='nearest')
+                acc += tmp[coordinates[:, 0], coordinates[:, 1]]
+            probabilities = acc / float(len(sigmas))
+            probabilities = probabilities / np.clip(probabilities.sum(axis=1, keepdims=True), 1e-12, None)
         probabilities=apply_temperature(probabilities, float(os.environ.get('EVAL_TEMPERATURE',str(_d_temp))))
         source_prior=np.full(t.num_classes,1.0/t.num_classes)
         p2_iters=int(os.environ.get('P2_EM_ITERS','30'))
