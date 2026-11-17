@@ -2096,7 +2096,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if bool(getattr(args, "online_slic", False)):
         try:
             _run_online_slic_finetune(student, teacher, args, device,
-                                      source_loader.dataset, target_loader.dataset)
+                                      loaders["source_loader"].dataset, loaders["target_loader"].dataset)
             teacher.load_state_dict(student.state_dict(), strict=True)
         except Exception as exc:
             print(f"[online-slic] skipped: {exc}")
