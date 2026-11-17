@@ -213,6 +213,30 @@ def main():
                 acc += tmp[coordinates[:, 0], coordinates[:, 1]]
             probabilities = acc / float(len(sigmas))
             probabilities = probabilities / np.clip(probabilities.sum(axis=1, keepdims=True), 1e-12, None)
+        if os.environ.get('GUIDED_FILTER','').strip()=='1':
+            from scipy.ndimage import uniform_filter
+            radius=int(os.environ.get('GF_RADIUS','4'))
+            eps=float(os.environ.get('GF_EPS','0.01'))
+            guide=aligned.mean(axis=2).astype('float32')
+            guide=(guide-guide.mean())/(guide.std()+1e-6)
+            size=2*radius+1
+            mean_I=uniform_filter(guide,size=size,mode='nearest')
+            prob_map=np.zeros((height,width,t.num_classes),dtype='float32')
+            prob_map[coordinates[:,0],coordinates[:,1]]=probabilities.astype('float32')
+            out=np.zeros((len(coordinates),t.num_classes),dtype='float64')
+            for cidx in range(t.num_classes):
+                pch=prob_map[:,:,cidx]
+                mean_p=uniform_filter(pch,size=size,mode='nearest')
+                corr_I=uniform_filter(guide*guide,size=size,mode='nearest')
+                corr_Ip=uniform_filter(guide*pch,size=size,mode='nearest')
+                var_I=np.clip(corr_I-mean_I*mean_I,1e-8,None)
+                cov_Ip=corr_Ip-mean_I*mean_p
+                a=cov_Ip/(var_I+eps)
+                b=mean_p-a*mean_I
+                q=uniform_filter(a,size=size,mode='nearest')*guide+uniform_filter(b,size=size,mode='nearest')
+                out[:,cidx]=q[coordinates[:,0],coordinates[:,1]]
+            out=np.clip(out,1e-8,None)
+            probabilities=out/out.sum(axis=1,keepdims=True)
         probabilities=apply_temperature(probabilities, float(os.environ.get('EVAL_TEMPERATURE',str(_d_temp))))
         source_prior=np.full(t.num_classes,1.0/t.num_classes)
         p2_iters=int(os.environ.get('P2_EM_ITERS','30'))
