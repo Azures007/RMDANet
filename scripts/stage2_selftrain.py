@@ -50,6 +50,9 @@ def main() -> None:
     p.add_argument("--slic-segments", type=int, default=2000)
     p.add_argument("--slic-compactness", type=float, default=10.0)
     p.add_argument("--slic-conf", type=float, default=0.80)
+    p.add_argument("--slic-auto", action="store_true")
+    p.add_argument("--slic-candidates", type=str, default="1000:0.80,2000:0.85,3000:0.80,4000:0.85")
+    p.add_argument("--slic-score-only", action="store_true")
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--confirm-final-eval", action="store_true")
     args = p.parse_args()
@@ -104,31 +107,54 @@ def main() -> None:
     keep = (confidence >= args.conf) & (margin >= args.margin)
     keep_np = keep.numpy()
     print(f"[stage2] pseudo candidates kept: {int(keep_np.sum())}/{len(keep_np)}")
-    if args.slic:
+    if args.slic or args.slic_auto:
         from skimage.segmentation import slic as _slic
-        from scipy import stats as _stats
         height, width = aligned.shape[:2]
-        seeds = np.zeros((height, width), dtype=np.int32)
-        seeds[target_coordinates[:, 0], target_coordinates[:, 1]] = 1
         _bands = aligned[:, :, :3] if aligned.shape[2] >= 3 else aligned
-        segments = _slic(_bands, n_segments=int(args.slic_segments),
-                         compactness=float(args.slic_compactness),
-                         start_label=0, channel_axis=-1)
-        seg_ids = segments[target_coordinates[:, 0], target_coordinates[:, 1]]
         pred_np = prediction.numpy()
         conf_np = confidence.numpy()
-        majority = {}
-        for sid in np.unique(seg_ids):
-            sel = (seg_ids == sid) & (conf_np >= args.slic_conf)
-            if sel.sum() == 0:
-                continue
-            vals, counts = np.unique(pred_np[sel], return_counts=True)
-            majority[int(sid)] = int(vals[counts.argmax()])
-        refined = np.array([majority.get(int(sid), pred_np[i]) for i, sid in enumerate(seg_ids)], dtype=np.int64)
-        changed = np.mean(refined != pred_np)
-        print(f"[stage2] SLIC refined labels changed fraction: {changed:.3f}")
-        prediction = torch.from_numpy(refined)
-        keep_np = np.ones(len(refined), dtype=bool)
+        candidates = []
+        if args.slic_auto:
+            for part in args.slic_candidates.split(","):
+                if ":" in part:
+                    seg, cf = part.split(":")[:2]
+                    candidates.append((int(seg), float(cf)))
+        else:
+            candidates = [(int(args.slic_segments), float(args.slic_conf))]
+        best_labels, best_score, best_cfg = None, -1e9, None
+        for seg_n, cf in candidates:
+            segments = _slic(_bands, n_segments=int(seg_n), compactness=float(args.slic_compactness),
+                             start_label=0, channel_axis=-1)
+            seg_ids = segments[target_coordinates[:, 0], target_coordinates[:, 1]]
+            majority = {}
+            purity_vals = []
+            for sid in np.unique(seg_ids):
+                sel = (seg_ids == sid) & (conf_np >= cf)
+                total = int((seg_ids == sid).sum())
+                if sel.sum() == 0 or total == 0:
+                    continue
+                vals, counts = np.unique(pred_np[sel], return_counts=True)
+                majority[int(sid)] = int(vals[counts.argmax()])
+                purity_vals.append(float(counts.max()) / float(sel.sum()))
+            refined = np.array([majority.get(int(sid), pred_np[i]) for i, sid in enumerate(seg_ids)], dtype=np.int64)
+            counts_per_class = np.bincount(refined, minlength=t.num_classes)
+            coverage = float((counts_per_class >= 50).sum()) / float(t.num_classes)
+            purity = float(np.mean(purity_vals)) if purity_vals else 0.0
+            agreement = float((refined == pred_np).mean())
+            changed = 1.0 - agreement
+            score = coverage + purity + agreement - abs(changed - 0.10)
+            print(f"[slic-auto] seg={seg_n} conf={cf} coverage={coverage:.3f} purity={purity:.3f} "
+                  f"changed={changed:.3f} score={score:.4f}")
+            if score > best_score:
+                best_score, best_labels, best_cfg = score, refined, (seg_n, cf)
+        if args.slic_score_only:
+            print(f"[slic-auto] best would be: seg={best_cfg[0]} conf={best_cfg[1]} score={best_score:.4f}")
+            return
+        print(f"[slic-auto] selected seg={best_cfg[0]} conf={best_cfg[1]} score={best_score:.4f}")
+        prediction = torch.from_numpy(best_labels)
+        keep_np = np.ones(len(best_labels), dtype=bool)
+    else:
+        keep_np = keep.numpy()
     kept_coordinates, kept_labels = [], []
     rng = np.random.default_rng(1237)
     for class_id in range(t.num_classes):
