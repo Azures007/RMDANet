@@ -86,7 +86,7 @@ uda:
 
 # inference-time defaults used by scripts/final_eval_locked.py
   eval_temperature: 1.0
-  eval_sliding_radius: 2
+  eval_sliding_radius: 3
   eval_spatial_smooth: 4.0
   eval_tent: false
   eval_margin_match: true
