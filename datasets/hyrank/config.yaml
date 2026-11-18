@@ -83,8 +83,11 @@ uda:
   p6_boost: 0.0
 
 # inference-time defaults used by scripts/final_eval_locked.py
-  eval_temperature: 1.5
-  eval_sliding_radius: 1
+  eval_temperature: 1.0
+  eval_sliding_radius: 0
   eval_spatial_smooth: 0.0
-  eval_tent: true
+  eval_tent: false
   eval_margin_match: false
+  eval_guided_filter: false
+  eval_pair_bias: false
+  eval_majority_k: 0
