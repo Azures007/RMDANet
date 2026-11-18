@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from data import (  # noqa: E402
     PatchDataset, align_target_bands, coordinates_from_mask, labels_at_coordinates,
-    load_source_scene, load_target_ground_truth_only, load_target_image_only,
+    load_source_scene, load_target_image_only,
 )
 from trainer import build_parser  # noqa: E402
 from eval_tta_variants import build_model  # noqa: E402

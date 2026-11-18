@@ -269,6 +269,7 @@ def main():
         if _maj_env or _maj_cfg:
             from scipy.ndimage import uniform_filter
             k=int(_maj_env) if _maj_env else int(_maj_cfg)
+        if (_maj_env or _maj_cfg) and k > 0:
             prob_map=np.zeros((height,width,t.num_classes),dtype='float32')
             prob_map[coordinates[:,0],coordinates[:,1]]=probabilities.astype('float32')
             for cidx in range(t.num_classes):
