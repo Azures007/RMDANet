@@ -84,6 +84,9 @@ class ReliabilityPrototypeMemory:
         self.reliability_weighted_prototype_update = bool(
             reliability_weighted_prototype_update
         )
+        _anchor_mode = os.environ.get("ANCHOR_MODE", "").strip().lower()
+        if _anchor_mode in ("fixed", "adaptive"):
+            adaptive_anchor = (_anchor_mode == "adaptive")
         self.adaptive_anchor = bool(adaptive_anchor)
         self.strict_class_balance_strength = float(min(max(strict_class_balance_strength, 0.0), 1.0))
         self.collapse_guard = bool(collapse_guard)
@@ -243,7 +246,15 @@ class ReliabilityPrototypeMemory:
                 target_anchor = F.normalize(
                     torch.sum(target_slots * weights[:, None], dim=0) / weights.sum(), dim=0
                 )
-                maturity = (1.0 - torch.exp(-support.sum() / 20.0)).clamp(0.0, 0.65)
+                if self.adaptive_anchor:
+                    # support-driven adaptive anchor weight
+                    maturity = (1.0 - torch.exp(-support.sum() / 20.0)).clamp(0.0, 0.65)
+                else:
+                    # fixed anchor weight (now actually controllable)
+                    maturity = torch.as_tensor(
+                        self.fixed_target_anchor_weight, device=source_anchor.device,
+                        dtype=source_anchor.dtype,
+                    )
                 anchors[class_id] = F.normalize(
                     (1.0 - maturity) * source_anchor + maturity * target_anchor, dim=0
                 )
