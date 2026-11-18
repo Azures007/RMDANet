@@ -1959,7 +1959,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             for parameter in guard_model.parameters():
                 parameter.requires_grad_(False)
             print(f"Frozen the independent semantic guard at epoch {epoch}.")
-        if os.environ.get("EMA_SCHEDULE", "1").strip() == "1":
+        if os.environ.get("EMA_SCHEDULE", "0").strip() == "1":
             args.ema_decay = min(0.999, 0.99 + 0.009 * (epoch / max(1, args.epochs)))
         metrics = run_epoch(
             epoch=epoch,

@@ -64,7 +64,7 @@ uda:
   prototype_confidence: 0.95
   prototype_temperature: 0.08
   include_target_scale_mi: true
-  strict_class_balance_strength: 0.0
+  strict_class_balance_strength: 1.0
   use_early_target_adaptation: true
   memory_update_start_epoch: 1
   # dataset-specific PRAT strength
