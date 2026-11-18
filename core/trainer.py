@@ -230,7 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target_noise_std", type=float, default=0.004)
     parser.add_argument("--target_scale_std", type=float, default=0.015)
     parser.add_argument("--target_band_drop", type=float, default=0.006)
-    parser.add_argument("--target_cutout_probability", type=float, default=0.10)
+    parser.add_argument("--target_cutout_probability", type=float, default=0.0)
 
     parser.add_argument("--eval_interval", type=int, default=10)
     parser.add_argument("--log_interval", type=int, default=10)
