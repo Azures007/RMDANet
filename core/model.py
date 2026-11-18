@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import math
 from dataclasses import dataclass
 
@@ -323,6 +325,10 @@ class SpectralReliabilityFusion(nn.Module):
         self.rescue_confidence = float(max(0.0, min(1.0, rescue_confidence)))
         self.fusion_alpha = float(fusion_alpha)
         self.fusion_delta = float(fusion_delta)
+        # A3: optionally learn the bidirectional fusion bias (single scalar).
+        self._learnable_delta = os.environ.get("LEARNABLE_FUSION_DELTA", "0").strip() == "1"
+        if self._learnable_delta:
+            self.fusion_delta_raw = nn.Parameter(torch.tensor(0.0))
         self.fusion_tau_a = float(fusion_tau_a)
         self.fusion_t_a = max(float(fusion_t_a), 1e-4)
         self.fusion_t_w = max(float(fusion_t_w), 1e-4)
@@ -361,8 +367,11 @@ class SpectralReliabilityFusion(nn.Module):
         )
         agreement = torch.sigmoid((cosine - self.fusion_tau_a) / self.fusion_t_a)
 
+        delta = self.fusion_delta
+        if self._learnable_delta:
+            delta = self.fusion_delta + 0.5 * torch.tanh(self.fusion_delta_raw)
         base = torch.sigmoid(
-            self.fusion_alpha * (r_s - r_c) / self.fusion_t_w + self.fusion_delta
+            self.fusion_alpha * (r_s - r_c) / self.fusion_t_w + delta
         )
         w_s = (0.5 + agreement * (base - 0.5)).clamp(self.fusion_w_min, self.fusion_w_max)
 
