@@ -1906,7 +1906,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     )
     print(f"Ablation definition: {ABLATION_DESCRIPTIONS[args.ablation_id]}")
     if prototype_align_flagment_enabled(args):
-        print("Prototype alignment is disabled in v7.3 (removed per review).")
+        print("[deprecated] prototype_align_flag is ignored (independent prototype alignment loss was removed in v7.3).")
     print(
         f"bands={loaders['bands']} classes={loaders['num_classes']} "
         f"source_samples={loaders['source_samples']} target_samples={loaders['target_samples']}"

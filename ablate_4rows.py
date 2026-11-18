@@ -158,7 +158,11 @@ def main():
     cfg_name = getattr(a, "config", None) or "config.yaml"
     a = trainer.load_config_into_args(a, str(ROOT / "datasets" / a.dataset / cfg_name))
     if a.dataset == "pavia":
-        a.data_path = str(Path(PAVIA_DATA) / "Pavia")
+        _env_root = os.environ.get("PAV_PATH") or os.environ.get("PAVIA_DATA_ROOT")
+        if _env_root:
+            a.data_path = str(Path(_env_root))
+        else:
+            a.data_path = str(Path(PAVIA_DATA) / "Pavia")
     else:
         a.data_path = str(Path(a.data_root) / DATASET_DIR[a.dataset])
     a.save_path = str(Path(a.out_root) / a.dataset)

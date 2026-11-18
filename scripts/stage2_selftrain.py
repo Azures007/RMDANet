@@ -82,15 +82,23 @@ def main() -> None:
     model = build_model(checkpoint, t, device)
 
     # ---- source labeled data (true labels) ----
-    gt_source = source.ground_truth
-    coordinates = np.argwhere(gt_source > 0)
-    labels = (gt_source[gt_source > 0] - 1).astype(np.int64)
+    # 18.1 fix: inherit the SAME source-label budget/split as stage 1.
+    from data import budgeted_source_split
+    source_train_gt, _ = budgeted_source_split(
+        source.ground_truth,
+        total_budget_ratio=float(t.source_train_ratio),
+        seed=int(t.seed) + 11,
+        samples_per_class=int(getattr(t, "source_samples_per_class", 0)),
+        train_fraction=float(getattr(t, "source_budget_train_fraction", 1.0)),
+    )
+    coordinates = np.argwhere(source_train_gt > 0)
+    labels = (source_train_gt[source_train_gt > 0] - 1).astype(np.int64)
     source_dataset = PatchDataset(source.image, coordinates, patch_size=t.patch_size,
                                   labels=labels, augment=True)
 
     # ---- target pseudo labels (GT used only for the valid-pixel mask) ----
-    gt_target = load_target_ground_truth_only(t.data_path, t.target_name, t.num_classes)
-    valid = (gt_target > 0) & (np.linalg.norm(aligned, axis=-1) > 0)
+    # 18.2 fix: select candidate pixels WITHOUT target GT (image-only validity).
+    valid = np.isfinite(aligned).all(axis=-1) & (np.linalg.norm(aligned, axis=-1) > 0)
     target_coordinates = coordinates_from_mask(valid)
     probe = PatchDataset(aligned, target_coordinates, patch_size=t.patch_size,
                          labels=None, augment=False)

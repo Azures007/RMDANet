@@ -60,7 +60,6 @@ uda:
   cca_temperature: 0.10
   lambda_coral: 0.3
   lambda_lmmd: 0.3
-  prototype_align_flag: true
   prototype_weight: 0.03
   prototype_confidence: 0.95
   prototype_temperature: 0.08

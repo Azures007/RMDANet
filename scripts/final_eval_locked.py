@@ -151,10 +151,13 @@ def main():
     if args.sliding:
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from eval_prior_calib import em_target_prior,metrics_from_confusion
+        # 18.3 fix: predict/filter ALL valid pixels (label-free); GT only for metrics.
         gt=load_target_ground_truth_only(t.data_path,t.target_name,t.num_classes)
-        valid=(gt>0)&(np.linalg.norm(aligned,axis=-1)>0)
+        valid=np.isfinite(aligned).all(axis=-1)&(np.linalg.norm(aligned,axis=-1)>0)
         coordinates=coordinates_from_mask(valid)
-        labels_np=labels_at_coordinates(gt,coordinates)-1
+        gt_at_coords=labels_at_coordinates(gt,coordinates)
+        labeled_mask=gt_at_coords>0
+        labels_np=(gt_at_coords[labeled_mask]-1)
         slab=dict(pavia=(2,1.0),houston=(2,1.5),hyrank=(1,1.5))
         _key=str(getattr(t,'dataset','') or '').lower()
         _d_radius,_d_temp=slab.get(_key,(1,1.0))
@@ -172,7 +175,7 @@ def main():
             shifted=coordinates+np.array([dy,dx])
             shifted[:,0]=np.clip(shifted[:,0],0,height-1)
             shifted[:,1]=np.clip(shifted[:,1],0,width-1)
-            dataset=PatchDataset(aligned,shifted,patch_size=t.patch_size,labels=labels_np,augment=False)
+            dataset=PatchDataset(aligned,shifted,patch_size=t.patch_size,labels=None,augment=False)
             loader_p10=torch.utils.data.DataLoader(dataset,batch_size=128,shuffle=False)
             offset_probs=[]
             with torch.no_grad():
@@ -338,7 +341,7 @@ def main():
                     logp_final = logp + bias[None, :]
             prediction = logp_final.argmax(axis=1)
         else:
-            prediction=adjusted.argmax(axis=1)
+            prediction=adjusted.argmax(axis=1)[labeled_mask]
         confusion=np.zeros((t.num_classes,t.num_classes),dtype=np.int64)
         for truth,pred in zip(labels_np,prediction):confusion[truth,pred]+=1
         metrics=metrics_from_confusion(confusion)
