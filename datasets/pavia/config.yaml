@@ -87,16 +87,27 @@ uda:
 # inference-time defaults used by scripts/final_eval_locked.py
   eval_temperature: 1.0
   eval_sliding_radius: 3
-  eval_spatial_smooth: 4.0
+  eval_spatial_smooth: 0.0
   eval_tent: false
   eval_margin_match: true
   eval_mm_eta: 0.5
   eval_mm_iters: 20
 
 # in-process online SLIC pseudo-label refinement (Pavia only)
-  online_slic: true
+  online_slic: false
   online_slic_segments: 3000
   online_slic_conf: 0.80
   online_slic_epochs: 6
   online_slic_steps: 150
   online_slic_lr: 0.0001
+
+# best Pavia inference protocol (offline SLIC + guided filter pipeline)
+  eval_guided_filter: true
+  eval_gf_guide: "pc1"
+  eval_gf_radius: 10
+  eval_gf_eps: 0.04
+  eval_majority_k: 3
+  eval_pair_bias: true
+  eval_pair_eta: 0.3
+  eval_pair_iters: 10
+  eval_mm_eta: 0.5

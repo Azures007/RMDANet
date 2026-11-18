@@ -201,7 +201,7 @@ def main():
             sigmas = [float(v) for v in raw.split(',') if v.strip()]
         elif smooth_sigma > 0:
             sigmas = [smooth_sigma]
-        if sigmas and os.environ.get('GUIDED_FILTER','').strip()!='1':
+        if sigmas and not (os.environ.get('GUIDED_FILTER','').strip()=='1' or bool(getattr(t,'eval_guided_filter',False))):
             from scipy.ndimage import gaussian_filter
             prob_map0 = np.zeros((height, width, t.num_classes), dtype='float32')
             prob_map0[coordinates[:, 0], coordinates[:, 1]] = probabilities.astype('float32')
@@ -213,12 +213,15 @@ def main():
                 acc += tmp[coordinates[:, 0], coordinates[:, 1]]
             probabilities = acc / float(len(sigmas))
             probabilities = probabilities / np.clip(probabilities.sum(axis=1, keepdims=True), 1e-12, None)
-        if os.environ.get('GUIDED_FILTER','').strip()=='1':
+        _gf_env = os.environ.get('GUIDED_FILTER', '')
+        _gf_cfg = getattr(t, 'eval_guided_filter', None)
+        gf_enabled = (_gf_env == '1') if _gf_env != '' else bool(_gf_cfg)
+        if gf_enabled:
             from scipy.ndimage import uniform_filter
-            radius=int(os.environ.get('GF_RADIUS','4'))
-            eps=float(os.environ.get('GF_EPS','0.01'))
+            radius=int(os.environ.get('GF_RADIUS', str(getattr(t,'eval_gf_radius',4))))
+            eps=float(os.environ.get('GF_EPS', str(getattr(t,'eval_gf_eps',0.01))))
             iterations=int(os.environ.get('GF_ITER','1'))
-            _gmode=os.environ.get('GF_GUIDE','mean')
+            _gmode=os.environ.get('GF_GUIDE', str(getattr(t,'eval_gf_guide','mean')))
             if _gmode=='pc1':
                 _flat=aligned.reshape(-1,aligned.shape[2]).astype('float32')
                 _step=max(1,_flat.shape[0]//5000)
@@ -258,9 +261,11 @@ def main():
                     gf_out[:,cidx]=q[coordinates[:,0],coordinates[:,1]]
                 gf_out=np.clip(gf_out,1e-8,None)
                 probabilities=gf_out/gf_out.sum(axis=1,keepdims=True)
-        if os.environ.get('MAJORITY_K','').strip():
+        _maj_env = os.environ.get('MAJORITY_K','').strip()
+        _maj_cfg = getattr(t, 'eval_majority_k', None)
+        if _maj_env or _maj_cfg:
             from scipy.ndimage import uniform_filter
-            k=int(os.environ.get('MAJORITY_K','5'))
+            k=int(_maj_env) if _maj_env else int(_maj_cfg)
             prob_map=np.zeros((height,width,t.num_classes),dtype='float32')
             prob_map[coordinates[:,0],coordinates[:,1]]=probabilities.astype('float32')
             for cidx in range(t.num_classes):
@@ -306,14 +311,16 @@ def main():
                 marginal = prob_iter.mean(axis=0)
                 bias = bias + eta * (np.log(target_prior) - np.log(np.clip(marginal, 1e-8, None)))
             logp_final = logp + bias[None, :]
-            if os.environ.get("PAIR_BIAS", "").strip() == "1":
+            _pb_env = os.environ.get("PAIR_BIAS", "").strip()
+            _pb_cfg = getattr(t, "eval_pair_bias", None)
+            if (_pb_env == "1") if _pb_env != "" else bool(_pb_cfg):
                 pairs = []
                 for part in os.environ.get("PAIRS", "3,1;5,0;6,2").split(";"):
                     if "," in part:
                         left, right = part.split(",")[:2]
                         pairs.append((int(left), int(right)))
-                eta_pair = float(os.environ.get("PAIR_ETA", "0.3"))
-                for _ in range(int(os.environ.get("PAIR_ITERS", "10"))):
+                eta_pair = float(os.environ.get("PAIR_ETA", str(getattr(t, "eval_pair_eta", 0.3))))
+                for _ in range(int(os.environ.get("PAIR_ITERS", str(getattr(t, "eval_pair_iters", 10))))):
                     logits_pair = logp_final - logp_final.max(axis=1, keepdims=True)
                     prob_pair = np.exp(logits_pair)
                     prob_pair = prob_pair / prob_pair.sum(axis=1, keepdims=True)
