@@ -386,6 +386,9 @@ class ReliabilityPrototypeMemory:
         coef = 0.030 + 0.020 * s
         lo = -0.015 + 0.010 * s
         hi = 0.040 + 0.030 * s
+        if os.environ.get("BOUNDED_CLASS_FLOOR", "0").strip() == "1":
+            lo = -0.05
+            hi = 0.05
         thresholds = self.pseudo_confidence + coef * torch.tanh(relative)
         return thresholds.clamp(self.pseudo_confidence + lo, self.pseudo_confidence + hi)
 
@@ -812,7 +815,11 @@ class ReliabilityPrototypeMemory:
             )
             similarities = similarities.masked_fill(~valid, -1e4)
             best_similarity, best_slot_tensor = similarities.max(dim=0)
-            if (~valid).any() and float(best_similarity.item()) < self.target_prototype_create_similarity:
+            create_threshold = self.target_prototype_create_similarity
+            if os.environ.get("ADAPTIVE_CREATE_SIM", "0").strip() == "1":
+                support_total = float(self.target_support[class_id].sum().item())
+                create_threshold = create_threshold - 0.10 * min(1.0, support_total / 50.0)
+            if (~valid).any() and float(best_similarity.item()) < create_threshold:
                 slot = int(torch.nonzero(~valid, as_tuple=False).flatten()[0].item())
                 self.target_prototypes[class_id, slot] = feature
                 self.target_valid[class_id, slot] = True
@@ -824,6 +831,9 @@ class ReliabilityPrototypeMemory:
             slot = int(best_slot_tensor.item())
             old = self.target_prototypes[class_id, slot].clone()
             reliability_factor = float(rel_value.item()) if self.reliability_weighted_prototype_update else 1.0
+            if os.environ.get("PROTOTYPE_STABILITY_RATE", "0").strip() == "1":
+                stability_factor = float(self.target_stability[class_id, slot].clamp(0.0, 1.0).item())
+                reliability_factor = reliability_factor * (0.5 + 0.5 * stability_factor)
             update_rate = max(
                 1e-4,
                 min(0.45, self.target_prototype_update_rate * reliability_factor),

@@ -1551,6 +1551,18 @@ def run_epoch(
             if os.environ.get("TEACHER_SOFT_DECAY", "").strip() == "1" and epoch > 30:
                 ratio = min(1.0, (epoch - 30) / 20.0)
                 soft_lambda = soft_lambda * (1.0 - 0.67 * ratio)
+            if os.environ.get("ALIGN_COVERAGE_SCALE", "0").strip() == "1":
+                cov = float(reliability_batch.stable_mask.float().mean().item())
+                cov_factor = min(1.0, max(0.5, 0.5 + cov))
+                effective_coral_lambda *= cov_factor
+                effective_lmmd_lambda *= cov_factor
+                cca_lambda *= cov_factor
+            if (os.environ.get("LEARNABLE_ALIGN_WEIGHTS", "0").strip() == "1"
+                    and hasattr(student, "align_weight_logits")):
+                w = torch.softmax(student.align_weight_logits.float(), dim=0) * 3.0
+                effective_coral_lambda *= float(w[0].detach().item())
+                effective_lmmd_lambda *= float(w[1].detach().item())
+                cca_lambda *= float(w[2].detach().item())
             total_loss = (
                 source_loss
                 + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
@@ -1947,6 +1959,8 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             for parameter in guard_model.parameters():
                 parameter.requires_grad_(False)
             print(f"Frozen the independent semantic guard at epoch {epoch}.")
+        if os.environ.get("EMA_SCHEDULE", "0").strip() == "1":
+            args.ema_decay = min(0.999, 0.99 + 0.009 * (epoch / max(1, args.epochs)))
         metrics = run_epoch(
             epoch=epoch,
             total_epoch_index=epoch - 1,

@@ -170,6 +170,10 @@ class CenterGuidedPooling(nn.Module):
         self.channels = int(channels)
         self.center_size = int(center_size)
         self.temperature = max(float(attention_temperature), 1e-4)
+        # E7: optionally learn the center-attention temperature.
+        self._learnable_temperature = os.environ.get("LEARNABLE_POOL_TEMP", "0").strip() == "1"
+        if self._learnable_temperature:
+            self.temperature_raw = nn.Parameter(torch.tensor(0.0))
         self.residual = bool(residual)
         hidden = max(32, channels // 3)
         self.gate = nn.Sequential(
@@ -201,7 +205,10 @@ class CenterGuidedPooling(nn.Module):
         spatial_tokens = x.flatten(2).transpose(1, 2)
         normalized_tokens = F.normalize(spatial_tokens, dim=2)
         similarity = torch.sum(normalized_tokens * center_query[:, None, :], dim=2)
-        attention = torch.softmax(similarity / self.temperature, dim=1)
+        temperature = self.temperature
+        if self._learnable_temperature:
+            temperature = self.temperature * torch.exp(torch.clamp(self.temperature_raw, -1.0, 1.0))
+        attention = torch.softmax(similarity / temperature, dim=1)
         attended_descriptor = torch.sum(spatial_tokens * attention[:, :, None], dim=1)
 
         discrepancy = (center_descriptor - global_descriptor).abs()
