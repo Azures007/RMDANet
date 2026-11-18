@@ -492,12 +492,36 @@ class ReliabilityPrototypeMemory:
             torch.full((sample_ids.numel(),), 0.20, device=self.device),
         )
 
-        updated_probabilities = torch.where(
-            was_valid[:, None],
-            self.probability_momentum * old_probabilities
-            + (1.0 - self.probability_momentum) * current_aligned,
-            current_aligned,
-        )
+        if os.environ.get("ADAPTIVE_MEMORY", "0").strip() == "1":
+            # Proposal 3: time-gap and prediction-drift adaptive memory momentum.
+            self._mem_step = getattr(self, "_mem_step", 0) + 1
+            if not hasattr(self, "_last_update_step"):
+                self._last_update_step = torch.full(
+                    (self.prob_memory.size(0),), -1, dtype=torch.long, device=self.device)
+            last = self._last_update_step[sample_ids]
+            delta_s = torch.where(last.ge(0), self._mem_step - last, torch.ones_like(last))
+            pool_size = float(self.prob_memory.size(0))
+            batch_size = float(sample_ids.numel())
+            base = torch.pow(torch.tensor(0.92, device=self.device),
+                             delta_s.float() * batch_size / max(pool_size, 1.0))
+            old_c = old_probabilities.clamp_min(1e-8)
+            new_c = current_aligned.clamp_min(1e-8)
+            mid = 0.5 * (old_c + new_c)
+            js = (0.5 * (old_c * torch.log(old_c / mid)).sum(dim=1)
+                  + 0.5 * (new_c * torch.log(new_c / mid)).sum(dim=1))
+            drift = torch.exp(-js / 0.693147 / 0.05)
+            momentum = (base * drift).clamp(0.5, 0.99)
+            momentum = torch.where(was_valid, momentum, torch.zeros_like(momentum))
+            updated_probabilities = (momentum[:, None] * old_probabilities
+                                     + (1.0 - momentum[:, None]) * current_aligned)
+            self._last_update_step[sample_ids] = self._mem_step
+        else:
+            updated_probabilities = torch.where(
+                was_valid[:, None],
+                self.probability_momentum * old_probabilities
+                + (1.0 - self.probability_momentum) * current_aligned,
+                current_aligned,
+            )
         updated_probabilities = updated_probabilities / updated_probabilities.sum(
             dim=1, keepdim=True
         ).clamp_min(1e-8)
