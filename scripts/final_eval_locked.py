@@ -167,6 +167,33 @@ def main():
         if _cfg_temp is not None: _d_temp=float(_cfg_temp)
         sl_radius=int(os.environ.get('SLIDING_RADIUS',str(_d_radius)))
         offsets=[(dy,dx) for dy in range(-sl_radius,sl_radius+1) for dx in range(-sl_radius,sl_radius+1)]
+        _use_knn = os.environ.get('SOURCE_KNN','').strip() == '1'
+        _src_feats = None
+        _src_labels = None
+        if _use_knn:
+            import torch.nn.functional as F
+            from data import PatchDataset as _PD, budgeted_source_split as _bss
+            _src_scene = load_source_scene(t.data_path, t.source_name, t.num_classes)
+            _src_gt, _ = _bss(_src_scene.ground_truth,
+                              total_budget_ratio=float(getattr(t, 'source_train_ratio', 0.38)),
+                              seed=int(getattr(t, 'seed', 1237)) + 11,
+                              samples_per_class=int(getattr(t, 'source_samples_per_class', 0)),
+                              train_fraction=float(getattr(t, 'source_budget_train_fraction', 1.0)))
+            _src_coords = coordinates_from_mask(_src_gt > 0)
+            _src_lab = labels_at_coordinates(_src_gt, _src_coords) - 1
+            _src_ds = _PD(_src_scene.image, _src_coords, patch_size=t.patch_size,
+                          labels=_src_lab, augment=False)
+            _src_loader = torch.utils.data.DataLoader(_src_ds, batch_size=256, shuffle=False)
+            _fs, _ls = [], []
+            model.eval()
+            with torch.no_grad():
+                for _b in _src_loader:
+                    _out = model(_b[0].to(device, non_blocking=True))
+                    _fs.append(torch.nn.functional.normalize(_out.features.float(), dim=1))
+                    _ls.append(_b[1].to(device))
+            _src_feats = torch.cat(_fs, dim=0)
+            _src_labels = torch.cat(_ls, dim=0)
+            print(f"[SOURCE-KNN] source instances={_src_feats.shape[0]}")
         height,width=aligned.shape[:2]
         prob_sum=None
         weight_sum=0.0
@@ -188,7 +215,26 @@ def main():
                         logits_sum = logits_sum + model(torch.flip(x,dims=(-2,))).logits.float()
                         logits_sum = logits_sum + model(torch.flip(x,dims=(-2,-1))).logits.float()
                         logits_sum = logits_sum / 4.0
-                    offset_probs.append(torch.softmax(logits_sum,dim=1).cpu())
+                    _probs = torch.softmax(logits_sum, dim=1)
+                    if _use_knn and _src_feats is not None:
+                        import torch.nn.functional as F
+                        _feat = F.normalize(model(x).features.float(), dim=1)
+                        _sims = _feat @ _src_feats.t()
+                        _scores = []
+                        for _c in range(t.num_classes):
+                            _mask = _src_labels.eq(_c)
+                            if bool(_mask.any()):
+                                _cls = _sims[:, _mask]
+                                _k = min(5, _cls.shape[1])
+                                _scores.append(torch.topk(_cls, k=_k, dim=1).values.mean(dim=1))
+                            else:
+                                _scores.append(torch.full((_sims.shape[0],), -1.0, device=_sims.device))
+                        _q = torch.softmax(torch.stack(_scores, dim=1) / 0.07, dim=1)
+                        _conf = _probs.max(dim=1).values
+                        _beta = (0.2 * (1.0 - _conf)).clamp(0.0, 0.5)[:, None]
+                        _probs = (1.0 - _beta) * _probs + _beta * _q
+                        _probs = _probs / _probs.sum(dim=1, keepdim=True).clamp_min(1e-8)
+                    offset_probs.append(_probs.cpu())
             offset_mean=torch.cat(offset_probs)
             weight = 1.0 if sigma <= 0.0 else float(np.exp(-(dy * dy + dx * dx) / (2.0 * sigma * sigma)))
             weight_sum += weight
