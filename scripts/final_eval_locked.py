@@ -178,10 +178,17 @@ def main():
             dataset=PatchDataset(aligned,shifted,patch_size=t.patch_size,labels=None,augment=False)
             loader_p10=torch.utils.data.DataLoader(dataset,batch_size=128,shuffle=False)
             offset_probs=[]
+            _flip = os.environ.get('SLIDING_FLIP','').strip() == '1'
             with torch.no_grad():
                 for batch in loader_p10:
                     x=batch[0].to(device,non_blocking=True)
-                    offset_probs.append(torch.softmax(model(x).logits.float(),dim=1).cpu())
+                    logits_sum = model(x).logits.float()
+                    if _flip:
+                        logits_sum = logits_sum + model(torch.flip(x,dims=(-1,))).logits.float()
+                        logits_sum = logits_sum + model(torch.flip(x,dims=(-2,))).logits.float()
+                        logits_sum = logits_sum + model(torch.flip(x,dims=(-2,-1))).logits.float()
+                        logits_sum = logits_sum / 4.0
+                    offset_probs.append(torch.softmax(logits_sum,dim=1).cpu())
             offset_mean=torch.cat(offset_probs)
             weight = 1.0 if sigma <= 0.0 else float(np.exp(-(dy * dy + dx * dx) / (2.0 * sigma * sigma)))
             weight_sum += weight
