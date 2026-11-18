@@ -617,8 +617,9 @@ def strong_target_augmentation(x: torch.Tensor, args: argparse.Namespace) -> tor
             drop_mask[all_dropped, bands // 2] = False
         augmented = augmented.masked_fill(drop_mask, 0.0)
 
-    if float(args.target_cutout_probability) > 0 and height >= 9 and width >= 9:
-        size = max(3, min(height, width) // 5)
+    # 1.2 fix: allow Cutout on 7x7 patches (previously no-op for patch_size=7)
+    if float(args.target_cutout_probability) > 0 and height >= 7 and width >= 7:
+        size = max(3, min(height, width) // 3)
         flags = np.random.random(batch) < float(args.target_cutout_probability)
         rows = np.random.randint(0, max(1, height - size + 1), size=batch)
         cols = np.random.randint(0, max(1, width - size + 1), size=batch)
@@ -902,6 +903,10 @@ def evaluate_target(
 
 
 def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, Any]:
+    _gate_env = os.environ.get("ALIGN_MATURITY_GATE", "").strip()
+    if _gate_env in ("0", "1"):
+        args.align_maturity_gate = (_gate_env == "1")
+        print(f"[1.5] align_maturity_gate override -> {args.align_maturity_gate}")
     normalize_mode = getattr(args, "_normalize_mode_override", "") or (
         "median" if getattr(args, "amplitude_channel", False) else "l2"
     )
