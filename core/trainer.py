@@ -617,9 +617,8 @@ def strong_target_augmentation(x: torch.Tensor, args: argparse.Namespace) -> tor
             drop_mask[all_dropped, bands // 2] = False
         augmented = augmented.masked_fill(drop_mask, 0.0)
 
-    # 1.2 fix: allow Cutout on 7x7 patches (previously no-op for patch_size=7)
-    if float(args.target_cutout_probability) > 0 and height >= 7 and width >= 7:
-        size = max(3, min(height, width) // 3)
+    if float(args.target_cutout_probability) > 0 and height >= 9 and width >= 9:
+        size = max(3, min(height, width) // 5)
         flags = np.random.random(batch) < float(args.target_cutout_probability)
         rows = np.random.randint(0, max(1, height - size + 1), size=batch)
         cols = np.random.randint(0, max(1, width - size + 1), size=batch)
