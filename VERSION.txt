@@ -3,17 +3,19 @@ RMDANet v8.1-strict-baseline
 Built: 2026-11-18
 Base: v7.3-slim11 (11 weighted loss sub-terms, 4 loss families)
 
-Strict-baseline configuration (default for all datasets):
+Strict-baseline configuration (DEFAULT for all datasets):
   - training: stage1 only (no SLIC self-training, no checkpoint reuse)
-  - evaluation: predict ALL valid target pixels without any target-GT mask,
-    apply NO sliding / guided filter / prior matching / TENT,
-    compute metrics only on GT-labeled pixels at the end.
-  - This removes the target-GT leakage that existed in earlier
-    sliding/post-processing code (fixed in commit e1c8a2b).
+  - evaluation: predict ALL valid target pixels without any target-GT mask;
+    NO sliding / guided filter / prior matching / TENT / majority filter;
+    metrics computed only on GT-labeled pixels at the end.
+  - Target-GT leakage of earlier versions fixed in commit e1c8a2b.
 
-Strict single-seed reference (Pavia seed1237, stage1):
-  - OA 86.42 / AA 82.93 (sliding disabled, full-valid prediction)
+Strict single-seed reference (seed1237, stage1 only):
+  - Pavia:   OA 86.09 / AA 84.04 / Kappa 0.8325
+  - Houston: OA 79.18 / AA 82.08 / Kappa 0.6806
+  - HyRANK:  OA 61.14 / AA 63.71 / Kappa 0.5389
 
-Run:  export PAV_PATH=... ; bash run_strict_baseline.sh <seed> [gpu]
-Earlier 90+ Pavia numbers were obtained with leaked target-GT masks and
-must NOT be reported as strict unsupervised results.
+Run: export PAV_PATH=... ; bash run_strict_baseline.sh <seed> [gpu]
+
+NOTE: earlier Pavia 90+ numbers used leaked target-GT masks and are invalid
+as strict unsupervised results.
