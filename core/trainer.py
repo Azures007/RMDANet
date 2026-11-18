@@ -1753,6 +1753,34 @@ def audit_runtime_config(args: argparse.Namespace, run_dir: Path) -> dict[str, A
     return snapshot
 
 
+
+class LookaheadOptimizer(torch.optim.Optimizer):
+    """Scheme 1 proxy: flat-minima generalization via Lookahead slow weights."""
+
+    def __init__(self, base_optimizer, k: int = 5, alpha: float = 0.5):
+        self.base = base_optimizer
+        self.k = max(1, int(k))
+        self.alpha = float(alpha)
+        self._count = 0
+        self._slow = [p.detach().clone() for group in base_optimizer.param_groups for p in group["params"]]
+        defaults = {}
+        super().__init__(base_optimizer.param_groups, defaults)
+
+    def zero_grad(self, set_to_none: bool = True):
+        self.base.zero_grad(set_to_none=set_to_none)
+
+    def step(self, closure=None):
+        loss = self.base.step(closure)
+        self._count += 1
+        if self._count % self.k == 0:
+            params = [p for group in self.base.param_groups for p in group["params"]]
+            with torch.no_grad():
+                for p, slow in zip(params, self._slow):
+                    slow.mul_(1.0 - self.alpha).add_(p, alpha=self.alpha)
+                    p.copy_(slow)
+        return loss
+
+
 def train(args: argparse.Namespace) -> dict[str, Any]:
     args = apply_ablation_profile(args)
     # Tooling-only loss ablation (does not affect the default configuration).
@@ -1930,6 +1958,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     optimizer = AdamW(student.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    if os.environ.get("LOOKAHEAD", "0").strip() == "1":
+        optimizer = LookaheadOptimizer(optimizer, k=int(os.environ.get("LOOKAHEAD_K", "5")),
+                                       alpha=float(os.environ.get("LOOKAHEAD_ALPHA", "0.5")))
+        print("[lookahead] enabled k=5 alpha=0.5")
     scaler = make_grad_scaler(args.amp and device.type == "cuda")
     candidates: list[dict[str, Any]] = []
     log_path = run_dir / "training_log.jsonl"
