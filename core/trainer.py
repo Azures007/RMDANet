@@ -983,14 +983,33 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
     if getattr(args, "use_gt_target_mask", False) or float(getattr(args, "target_gt_mix_ratio", 0.0)) != 0.0:
         raise RuntimeError("v7.1 strict UDA: target-GT training masks are forbidden")
     target_coordinates_all = coordinates_from_mask(target_mask_full)
-    subset = spatially_stratified_subset(
-        target_coordinates_all,
-        maximum=args.target_train_max_samples,
-        seed=args.seed + 17,
-        grid_size=args.target_sampling_grid,
-        stratified_fraction=args.target_sampling_stratified_fraction,
-    )
-    target_coordinates = target_coordinates_all[subset]
+    if os.environ.get("MICROBLOCK_TARGET", "0").strip() == "1":
+        # Proposal 4: 2x2 micro-blocks from the image (no target GT), fixed pool size.
+        height, width = target_mask_full.shape
+        max_blocks = max(1, int(args.target_train_max_samples) // 4)
+        stride = max(1, int(np.sqrt((height * width) / max(1, max_blocks))))
+        blocks = []
+        for row in range(0, max(1, height - 1), stride):
+            for col in range(0, max(1, width - 1), stride):
+                if target_mask_full[row:row + 2, col:col + 2].all():
+                    blocks.append(((row, col), (row, col + 1),
+                                   (row + 1, col), (row + 1, col + 1)))
+                if len(blocks) >= max_blocks:
+                    break
+            if len(blocks) >= max_blocks:
+                break
+        coords = [pair for block in blocks for pair in block]
+        target_coordinates = np.asarray(coords, dtype=target_coordinates_all.dtype)
+        print(f"[MICROBLOCK] blocks={len(blocks)} coords={len(target_coordinates)}")
+    else:
+        subset = spatially_stratified_subset(
+            target_coordinates_all,
+            maximum=args.target_train_max_samples,
+            seed=args.seed + 17,
+            grid_size=args.target_sampling_grid,
+            stratified_fraction=args.target_sampling_stratified_fraction,
+        )
+        target_coordinates = target_coordinates_all[subset]
     print(f"[TARGET-MASK] image-derived unlabeled scene: {len(target_coordinates)}")
     neighbor_ids = build_neighbor_ids(
         target_coordinates,
