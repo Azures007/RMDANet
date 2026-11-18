@@ -816,7 +816,7 @@ class ReliabilityPrototypeMemory:
             similarities = similarities.masked_fill(~valid, -1e4)
             best_similarity, best_slot_tensor = similarities.max(dim=0)
             create_threshold = self.target_prototype_create_similarity
-            if os.environ.get("ADAPTIVE_CREATE_SIM", "0").strip() == "1":
+            if os.environ.get("ADAPTIVE_CREATE_SIM", "1").strip() == "1":
                 support_total = float(self.target_support[class_id].sum().item())
                 create_threshold = create_threshold - 0.10 * min(1.0, support_total / 50.0)
             if (~valid).any() and float(best_similarity.item()) < create_threshold:
@@ -831,7 +831,7 @@ class ReliabilityPrototypeMemory:
             slot = int(best_slot_tensor.item())
             old = self.target_prototypes[class_id, slot].clone()
             reliability_factor = float(rel_value.item()) if self.reliability_weighted_prototype_update else 1.0
-            if os.environ.get("PROTOTYPE_STABILITY_RATE", "0").strip() == "1":
+            if os.environ.get("PROTOTYPE_STABILITY_RATE", "1").strip() == "1":
                 stability_factor = float(self.target_stability[class_id, slot].clamp(0.0, 1.0).item())
                 reliability_factor = reliability_factor * (0.5 + 0.5 * stability_factor)
             update_rate = max(
