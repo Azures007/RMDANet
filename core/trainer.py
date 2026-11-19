@@ -35,7 +35,7 @@ from data import (
     stratified_source_split,
 )
 from memory import ReliabilityPrototypeMemory
-from model import DualReliabilityEncoder, ModelOutput
+from model import DualReliabilityEncoder, ModelOutput, set_runtime_domain
 from prat import PhaseReliabilityResidualAmplitudeTransfer
 from loss_families import family_totals
 from v71_controls import (reliability_lmmd, maturity_snapshot, independent_spectral_view,
@@ -1287,6 +1287,7 @@ def run_epoch(
             strong_target = None
             if target_adaptation:
                 strong_target = strong_target_augmentation(target_x, args)
+                set_runtime_domain("target")
                 with autocast_context(device, args.amp):
                     teacher_target = teacher(target_x)
                 teacher_probability = reliable_output_probability(teacher_target)
@@ -1297,8 +1298,10 @@ def run_epoch(
 
         optimizer.zero_grad(set_to_none=True)
         with autocast_context(device, args.amp):
+            set_runtime_domain("source")
             source_output = student(source_x)
             styled_output = student(styled_source) if args.use_prat else source_output
+            set_runtime_domain("target")
             target_output = student(target_x) if target_adaptation else None
             strong_target_output = student(strong_target) if target_adaptation else None
 
@@ -1514,6 +1517,12 @@ def run_epoch(
                 pseudo_loss = memory.weighted_pseudo_loss(
                     strong_target_output.logits, reliability_batch
                 )
+                if os.environ.get("CLUSTER_PSEUDO", "0").strip() == "1":
+                    _cl = memory.cluster_pseudo_labels(teacher_target.features)
+                    if _cl is not None:
+                        _w = reliability_batch.stable_mask.float()
+                        _ce = F.cross_entropy(strong_target_output.logits, _cl, reduction="none")
+                        pseudo_loss = pseudo_loss + 0.1 * (_ce * _w).sum() / _w.sum().clamp_min(1.0)
                 teacher_losses = teacher_consistency_losses(
                     strong_target_output, teacher_target, reliability_batch.reliability
                 )

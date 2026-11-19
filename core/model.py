@@ -287,6 +287,30 @@ class CenterSpectralShapeEncoder(nn.Module):
         return F.normalize(self.fuse(torch.cat(parts, dim=1)), dim=1)
 
 
+
+
+_RUNTIME_DOMAIN = {"mode": "source"}
+
+
+def set_runtime_domain(mode: str) -> None:
+    _RUNTIME_DOMAIN["mode"] = "target" if mode == "target" else "source"
+
+
+class DomainBatchNorm1d(nn.Module):
+    """Scheme 2: domain-specific BN statistics (shared affine weights)."""
+
+    def __init__(self, num_features: int):
+        super().__init__()
+        self.bn_src = nn.BatchNorm1d(num_features)
+        self.bn_tgt = nn.BatchNorm1d(num_features)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if (os.environ.get("DSBN", "0").strip() == "1"
+                and _RUNTIME_DOMAIN["mode"] == "target"):
+            return self.bn_tgt(x)
+        return self.bn_src(x)
+
+
 class CosineClassifier(nn.Module):
     def __init__(self, feature_dim: int, num_classes: int, initial_scale: float = 12.0) -> None:
         super().__init__()
@@ -500,7 +524,7 @@ class DualReliabilityEncoder(nn.Module):
             alpha_logit=pool_alpha_logit,
         )
         if projection_norm == "batch":
-            norm: nn.Module = nn.BatchNorm1d(256)
+            norm: nn.Module = (DomainBatchNorm1d(256) if os.environ.get("DSBN", "0").strip() == "1" else nn.BatchNorm1d(256))
         elif projection_norm == "layer":
             norm = nn.LayerNorm(256)
         else:
