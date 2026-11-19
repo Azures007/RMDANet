@@ -449,6 +449,26 @@ class ReliabilityPrototypeMemory:
             weight = sample_weights.float().clamp_min(0.0).view(-1, 1)
             soft = soft * weight
         tgt_protos = soft.t() @ f                               # [C, D]
+        if os.environ.get("CCA_DIAG", "0").strip() == "1":
+            with torch.no_grad():
+                assignment = soft.argmax(dim=1)
+                counts = torch.bincount(assignment, minlength=self.num_classes)
+                state = getattr(self, "_cca_diag_state", None)
+                if state is None:
+                    state = {"steps": 0,
+                             "classes": torch.zeros(self.num_classes, device=counts.device),
+                             "no_support": 0, "low_support_samples": 0}
+                state["steps"] += 1
+                state["classes"] += counts.float()
+                state["no_support"] += int((counts < 2).sum().item())
+                state["low_support_samples"] += int((counts[assignment] < 2).sum().item())
+                self._cca_diag_state = state
+                if state["steps"] % 200 == 0:
+                    mean_counts = (state["classes"] / state["steps"]).tolist()
+                    print(f"[CCA-DIAG] steps={state['steps']} "
+                          f"mean_support={[round(v, 1) for v in mean_counts]} "
+                          f"classes_lt2_per_step={state['no_support'] / state['steps']:.2f} "
+                          f"samples_in_lt2_classes={state['low_support_samples'] / state['steps']:.1f}")
         tgt_protos = F.normalize(tgt_protos, dim=1)
         pos = (protos * tgt_protos).sum(dim=1)                  # [C]
         sim_mat = protos @ tgt_protos.t()                       # [C, C]
