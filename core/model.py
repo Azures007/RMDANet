@@ -314,15 +314,23 @@ class DomainBatchNorm1d(nn.Module):
 class CosineClassifier(nn.Module):
     def __init__(self, feature_dim: int, num_classes: int, initial_scale: float = 12.0) -> None:
         super().__init__()
-        self.weight = nn.Parameter(torch.empty(num_classes, feature_dim))
+        self.multi = os.environ.get("MPROTO", "0").strip() == "1"
+        self.k = int(os.environ.get("MPROTO_K", "3")) if self.multi else 1
+        self.weight = nn.Parameter(torch.empty(num_classes, self.k, feature_dim))
         self.log_scale = nn.Parameter(torch.tensor(math.log(initial_scale), dtype=torch.float32))
         nn.init.normal_(self.weight, std=0.02)
+        if self.multi:
+            with torch.no_grad():
+                base = self.weight[:, 0:1, :].clone()
+                self.weight.copy_(base.expand(-1, self.k, -1))
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         features = F.normalize(features, dim=1)
-        weight = F.normalize(self.weight, dim=1)
+        weight = F.normalize(self.weight, dim=2)
+        sims = torch.einsum('bd,ckd->bck', features, weight)
+        scores = sims.max(dim=2).values if self.multi else sims[:, :, 0]
         scale = self.log_scale.exp().clamp(4.0, 30.0)
-        return scale * (features @ weight.t())
+        return scale * scores
 
 
 class SpectralReliabilityFusion(nn.Module):
