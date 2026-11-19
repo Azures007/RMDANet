@@ -1687,6 +1687,29 @@ def run_epoch(
                 _probs = torch.softmax(target_output.logits.float(), dim=1)
                 _sv = torch.linalg.svdvals(_probs)
                 bnm_term = -_sv.sum() / float(_probs.size(0))
+            _tcd_w = 0.0
+            tcd_term = source_loss.new_tensor(0.0)
+            if os.environ.get("TCD", "0").strip() == "1" and target_output is not None and target_adaptation:
+                _tcd_cls = {int(x) for x in os.environ.get("TCD_CLASSES", "5,0").split(",") if x.strip()}
+                _tcd_thr = float(os.environ.get("TCD_THR", "0.75"))
+                _tcd_start = int(os.environ.get("TCD_START", "10"))
+                _tcd_ramp = max(1, int(os.environ.get("TCD_RAMP", "15")))
+                _tcd_prog = min(1.0, max(0.0, (epoch - _tcd_start + 1) / _tcd_ramp))
+                _tprob = teacher_probability if "teacher_probability" in dir() else None
+                if _tprob is not None and _tcd_prog > 0.0:
+                    _conf, _pl = _tprob.max(dim=1)
+                    _sel = _conf >= _tcd_thr
+                    if _tcd_cls:
+                        _cmsk = torch.zeros_like(_pl, dtype=torch.bool)
+                        for _c in _tcd_cls:
+                            _cmsk = _cmsk | _pl.eq(_c)
+                        _sel = _sel & _cmsk
+                    if int(_sel.sum()) >= 8:
+                        _feat = F.normalize(strong_target_output.features.float(), dim=1)[_sel]
+                        _tcd_label = _pl[_sel]
+                        tcd_term = supcon_loss(_feat, _tcd_label,
+                                               temperature=float(os.environ.get("TCD_TEMP", "0.1")))
+                        _tcd_w = float(os.environ.get("TCD_W", "0.2")) * _tcd_prog
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1702,6 +1725,7 @@ def run_epoch(
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
                 + _supcon_w * supcon_term
                 + _bnm_w * bnm_term
+                + _tcd_w * tcd_term
             )
 
             # Paper-level four-family view (logging only; total_loss above is
