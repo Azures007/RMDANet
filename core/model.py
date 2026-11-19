@@ -316,21 +316,26 @@ class CosineClassifier(nn.Module):
         super().__init__()
         self.multi = os.environ.get("MPROTO", "0").strip() == "1"
         self.k = int(os.environ.get("MPROTO_K", "3")) if self.multi else 1
-        self.weight = nn.Parameter(torch.empty(num_classes, self.k, feature_dim))
-        self.log_scale = nn.Parameter(torch.tensor(math.log(initial_scale), dtype=torch.float32))
-        nn.init.normal_(self.weight, std=0.02)
         if self.multi:
+            self.weight = nn.Parameter(torch.empty(num_classes, self.k, feature_dim))
+            nn.init.normal_(self.weight, std=0.02)
             with torch.no_grad():
                 base = self.weight[:, 0:1, :].clone()
                 self.weight.copy_(base.expand(-1, self.k, -1))
+        else:
+            self.weight = nn.Parameter(torch.empty(num_classes, feature_dim))
+            nn.init.normal_(self.weight, std=0.02)
+        self.log_scale = nn.Parameter(torch.tensor(math.log(initial_scale), dtype=torch.float32))
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         features = F.normalize(features, dim=1)
-        weight = F.normalize(self.weight, dim=2)
-        sims = torch.einsum('bd,ckd->bck', features, weight)
-        scores = sims.max(dim=2).values if self.multi else sims[:, :, 0]
         scale = self.log_scale.exp().clamp(4.0, 30.0)
-        return scale * scores
+        if self.multi:
+            weight = F.normalize(self.weight, dim=2)
+            sims = torch.einsum('bd,ckd->bck', features, weight)
+            return scale * sims.max(dim=2).values
+        weight = F.normalize(self.weight, dim=1)
+        return scale * (features @ weight.t())
 
 
 class SpectralReliabilityFusion(nn.Module):
