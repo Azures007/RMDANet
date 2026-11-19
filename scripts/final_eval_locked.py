@@ -288,6 +288,33 @@ def main():
             smooth_sigma = float(_cfg_smooth)
         else:
             smooth_sigma = 4.0 if _key == 'pavia' else 0.0
+        if os.environ.get("PAVIA_POST", "0").strip() == "1":
+            from scipy.ndimage import gaussian_filter, uniform_filter
+            _nc = int(t.num_classes)
+            _sigvec = [float(os.environ.get("PAVIA_DEF_SIGMA", "3"))] * _nc
+            for _pair in os.environ.get("PAVIA_SIGMA_MAP", "5:1").split(","):
+                _pair = _pair.strip()
+                if _pair:
+                    _k, _v = _pair.split(":")
+                    _sigvec[int(_k)] = float(_v)
+            _pm = np.zeros((height, width, _nc), dtype="float32")
+            _pm[coordinates[:, 0], coordinates[:, 1]] = probabilities.astype("float32")
+            _sm = np.zeros_like(_pm)
+            for _c in range(_nc):
+                _sm[:, :, _c] = gaussian_filter(_pm[:, :, _c], sigma=_sigvec[_c], mode="nearest")
+            _tree = int(os.environ.get("PAVIA_TREE_CLS", "0"))
+            _mead = int(os.environ.get("PAVIA_MEADOW_CLS", "5"))
+            _rc = float(os.environ.get("PAVIA_RESCUE_CONF", "0.35"))
+            _rn = float(os.environ.get("PAVIA_RESCUE_NEIGH", "0.5"))
+            _pred = _sm.argmax(2)
+            _mead_conf = _sm[:, :, _mead]
+            _neigh = uniform_filter(_mead_conf, size=3, mode="nearest")
+            _rescue = (_pred == _tree) & (_mead_conf >= _rc) & (_neigh >= _rn)
+            _n_rescue = int(_rescue.sum())
+            _sm[_rescue, :] = 0.0
+            _sm[_rescue, _mead] = 1.0
+            probabilities = _sm[coordinates[:, 0], coordinates[:, 1]].astype("float64")
+            print(f"[PAVIA-POST] sigmas={_sigvec} rescue={_n_rescue}")
         if os.environ.get('EDGE_SMOOTH','').strip()=='1':
             from scipy.ndimage import uniform_filter
             _rad = int(os.environ.get('EDGE_RADIUS','8'))
