@@ -276,7 +276,7 @@ def main():
             smooth_sigma = float(_cfg_smooth)
         else:
             smooth_sigma = 4.0 if _key == 'pavia' else 0.0
-        if os.environ.get('ADAPTIVE_SMOOTH','').strip()=='1':
+        if os.environ.get('ADAPTIVE_SMOOTH','1').strip() != '0':
             try:
                 import yaml as _yaml
                 from pathlib import Path as _Path

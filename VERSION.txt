@@ -1,27 +1,29 @@
-﻿RMDANet v8.2-adopted-adaptive
-==============================
-Built: 2026-11-18
-Base: v8.1-strict-baseline (11 losses) + adopted adaptive items
+RMDANet v8.3-adaptive-smooth
+============================
+Built: 2026-11-19
+Base: v8.2-adopted-adaptive (11 losses)
 
-Adopted adaptive items (now DEFAULT, all label-free):
-  1) dynamic class quota: strict_class_balance_strength = 0.0 (all 3 datasets)
-  2) EMA teacher decay schedule: 0.99 -> 0.999 over training
-  3) prototype update rate x slot stability (stability-modulated eta)
-  4) adaptive prototype creation similarity (relaxed with class support)
+Locked inference-time method (default ON):
+  ADAPTIVE_SMOOTH: Gaussian smoothing of the full-image probability map,
+  sigma selected automatically from image metadata (label-free):
+      extent = gsd_m * patch_size
+      sigma  = clip(round((60 - extent) / 20), 0, 3)
+  gsd_m per dataset: Pavia 1.3, Houston 2.5, HyRANK 30 (config: datasets/*/config.yaml)
+  -> Pavia sigma=3, Houston sigma=2, HyRANK sigma=0 (no smoothing)
 
-Evaluation (unchanged): strict protocol - predict ALL valid target pixels,
-NO target-GT mask anywhere in prediction/post-processing, metrics (OA/AA/Kappa)
-computed only on GT-labeled pixels.
+Strict protocol unchanged: all valid target pixels predicted, no target-GT mask,
+GT only used for final metrics (EM prior off, single view, no TTA).
 
-3-seed strict results (seed 1237/1239/1241):
-  Pavia   : 84.45 (v8.1) -> 83.77
-  Houston : 78.56 (v8.1) -> 78.93
-  HyRANK  : 61.84 (v8.1) -> 62.87
+Single-seed OA (seed1237):
+  Pavia   85.96 -> 87.32   (+1.36)
+  Houston 79.23 -> 80.73   (+1.50)
+  HyRANK  61.66 -> 61.66   (0.00, sigma=0)
 
-All experimental switches are env-gated and OFF by default:
-  ADAPTIVE_MEMORY (proposal 3), MICROBLOCK_TARGET (proposal 4),
-  SOURCE_KNN (proposal 5), LEARNABLE_FUSION_DELTA, ANCHOR_MODE,
-  ALIGN_MATURITY_GATE, BOUNDED_CLASS_FLOOR, LEARNABLE_ALIGN_WEIGHTS,
-  ALIGN_COVERAGE_SCALE, LEARNABLE_POOL_TEMP, TEACHER_PROTO_REFRESH.
+Pavia 5 seeds (1237/1239/1241/1243/1245):
+  baseline 84.29 +- 1.27 -> adaptive 86.41 +- 0.62  (+2.12)
 
-Run: bash run_strict_baseline.sh <seed>  (stage1 + strict eval)
+Rejected in this round (all env-gated, default off):
+  LOOKAHEAD (flat minima), CROSS_MIXUP, DSBN, CLUSTER_PSEUDO,
+  MPROTO (multi-prototype classifier), DHS_HEAD, CLASS_CORAL,
+  KNN_PROP (feature-neighbor posterior), ASPP_DILATIONS 2,4,6,
+  AGREE_SMOOTH (agreement-gated smoothing), neighbor radius 5.

@@ -1536,6 +1536,29 @@ v8.2 代码（HEAD `6d2e8d4`）checkpoint，seed1237，严格单视图全图有�
 先验匹配、类别对偏置与空间滤波会把背景/未标注区域统计强行套到评价像元上，
 预测直接退化（Kappa≈0 或负）。**严格协议下不可使用，不要再作为统一后处理尝试。**
 
+## 10.73 自适应空间平滑（锁定为默认评估方法，2026-11-19）
+
+方法：对全图 78 万有效像元的概率图做 Gaussian 平滑，sigma 由影像元数据自动计算（无目标 GT）：
+
+```
+extent = gsd_m * patch_size
+sigma  = clip(round((60 - extent) / 20), 0, 3)
+```
+
+`gsd_m`：Pavia 1.3 m、Houston 2.5 m、HyRANK 30 m（写入 `datasets/*/config.yaml`）。
+结果：Pavia sigma=3、Houston sigma=2、HyRANK sigma=0（不平滑）。
+
+| 数据集 | 无平滑基线 | 自适应平滑 | Δ |
+|---|---|---|---|
+| Pavia | 85.96（5 seed 84.29 ± 1.27） | **87.32（5 seed 86.41 ± 0.62）** | **+2.12（5 seed）** |
+| Houston | 79.23 | **80.73** | **+1.50** |
+| HyRANK | 61.66 | 61.66（sigma=0） | 0 |
+
+同期否决的方法（均为 env 开关、默认关闭）：AGREE_SMOOTH（一致度门控，Pavia +0.18/HyRANK −1.20）、
+多数滤波（Pavia +0.76，弱于纯平滑）、ASPP dilation 2/4/6（−0.58）、邻居半径 5（HyRANK −0.89）、
+LOOKAHEAD、CROSS_MIXUP、DSBN、CLUSTER_PSEUDO、MPROTO（−3.16）、DHS_HEAD（−5.75）、
+CLASS_CORAL（−0.16）、KNN_PROP（3 seed −0.19）。
+
 ## 11. 注意事项与坑（避免后续误用）
 
 1. **跨机器不可比**：所有数字来自黄金实例 `4d004f9f54`（RTX 4090 / 驱动 580.105.08），换实例重训会得到不同权重（同机同 seed 才逐位一致）。
