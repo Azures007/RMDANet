@@ -72,6 +72,21 @@ def class_conditional_coral(source_features, source_labels, target_features,
     return total / float(used)
 
 
+def supcon_loss(features, labels, temperature=0.1):
+    """Supervised contrastive loss on source features (TAPDA-style)."""
+    f = F.normalize(features.float(), dim=1)
+    n = f.size(0)
+    sim = (f @ f.t()) / temperature
+    eye = torch.eye(n, dtype=torch.bool, device=f.device)
+    sim = sim.masked_fill(eye, -1e4)
+    pos = labels[:, None].eq(labels[None, :]) & ~eye
+    log_prob = sim - torch.logsumexp(sim, dim=1, keepdim=True)
+    pos_cnt = pos.sum(1).clamp_min(1)
+    loss = -(log_prob * pos.float()).sum(1) / pos_cnt
+    valid = pos.any(1)
+    return loss[valid].mean() if bool(valid.any()) else features.new_tensor(0.0)
+
+
 def coral_loss(source_features, target_features):
     """Deep CORAL: align second-order statistics."""
     if source_features.size(0) < 2 or target_features.size(0) < 2:
@@ -1654,6 +1669,19 @@ def run_epoch(
                 effective_coral_lambda *= float(w[0].detach().item())
                 effective_lmmd_lambda *= float(w[1].detach().item())
                 cca_lambda *= float(w[2].detach().item())
+            _supcon_w = (float(os.environ.get("SUPCON_W", "1.0"))
+                         if os.environ.get("SUPCON", "0").strip() == "1" else 0.0)
+            supcon_term = (supcon_loss(source_output.features, source_y)
+                           if _supcon_w > 0.0 else source_loss.new_tensor(0.0))
+            _bnm_w = 0.0
+            bnm_term = source_loss.new_tensor(0.0)
+            if os.environ.get("BNM", "0").strip() == "1" and target_output is not None:
+                _bnm_ramp = min(1.0, max(0.0, (epoch - int(os.environ.get("BNM_START", "5")) + 1)
+                                     / max(1, int(os.environ.get("BNM_RAMP", "10")))))
+                _bnm_w = float(os.environ.get("BNM_W", "0.15")) * _bnm_ramp
+                _probs = torch.softmax(target_output.logits.float(), dim=1)
+                _sv = torch.linalg.svdvals(_probs)
+                bnm_term = -_sv.sum() / float(_probs.size(0))
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1667,6 +1695,8 @@ def run_epoch(
                 + cca_lambda * cca_loss
                 + pseudo_ramp * args.lambda_pseudo * pseudo_loss
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
+                + _supcon_w * supcon_term
+                + _bnm_w * bnm_term
             )
 
             # Paper-level four-family view (logging only; total_loss above is
