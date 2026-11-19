@@ -1499,6 +1499,18 @@ def run_epoch(
             )
             if target_adaptation:
                 assert target_output is not None and strong_target_output is not None and teacher_target is not None
+                if os.environ.get("CROSS_MIXUP", "0").strip() == "1":
+                    _lam = float(np.random.beta(0.3, 0.3))
+                    _mix_x = _lam * source_x + (1.0 - _lam) * strong_target
+                    _mix_logits = student(_mix_x).logits
+                    _w = reliability_batch.stable_mask.float()
+                    _mix_src = F.cross_entropy(_mix_logits, source_y, weight=class_weights,
+                                               label_smoothing=args.label_smoothing)
+                    _tgt_ce = F.cross_entropy(_mix_logits, reliability_batch.labels, reduction="none")
+                    _mix_tgt = (_tgt_ce * _w).sum() / _w.sum().clamp_min(1.0)
+                    mixed_aux = 0.1 * (_lam * _mix_src + (1.0 - _lam) * _mix_tgt)
+                else:
+                    mixed_aux = source_loss.new_tensor(0.0)
                 pseudo_loss = memory.weighted_pseudo_loss(
                     strong_target_output.logits, reliability_batch
                 )
@@ -1584,6 +1596,7 @@ def run_epoch(
                 cca_lambda *= float(w[2].detach().item())
             total_loss = (
                 source_loss
+                + mixed_aux
                 + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
                 + args.lambda_spectral_aux * spectral_aux
                 + args.lambda_source_metric * metric_loss
