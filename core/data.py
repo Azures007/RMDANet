@@ -359,7 +359,32 @@ def stratified_source_split(
     classes = [int(c) for c in np.unique(ground_truth) if int(c) > 0]
     for class_id in classes:
         coordinates = np.argwhere(ground_truth == class_id)
-        rng.shuffle(coordinates)
+        if os.environ.get("SOURCE_SPATIAL", "0").strip() == "1":
+            _g = max(1, int(os.environ.get("SOURCE_SPATIAL_GRID", "4")))
+            _h, _w = ground_truth.shape
+            _bh = max(1, _h // _g)
+            _bw = max(1, _w // _g)
+            _bid = (coordinates[:, 0] // _bh) * _g + (coordinates[:, 1] // _bw)
+            _order = []
+            for _b in np.unique(_bid):
+                _idx = np.where(_bid == _b)[0]
+                rng.shuffle(_idx)
+                _order.append(_idx)
+            _picked, _ptr = [], [0] * len(_order)
+            while len(_picked) < len(coordinates):
+                _prog = False
+                for _i in range(len(_order)):
+                    if _ptr[_i] < len(_order[_i]):
+                        _picked.append(_order[_i][_ptr[_i]])
+                        _ptr[_i] += 1
+                        _prog = True
+                        if len(_picked) >= len(coordinates):
+                            break
+                if not _prog:
+                    break
+            coordinates = coordinates[np.array(_picked)]
+        else:
+            rng.shuffle(coordinates)
         if samples_per_class > 0:
             split = min(int(samples_per_class), max(len(coordinates) - 1, 0))
             split = max(split, 1) if len(coordinates) > 1 else len(coordinates)
