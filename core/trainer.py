@@ -45,6 +45,33 @@ from open_set import sinkhorn_assignment
 
 
 
+def class_conditional_coral(source_features, source_labels, target_features,
+                           target_labels, target_mask, num_classes):
+    """Scheme 3: class-conditional variance alignment (diagonal, class means removed)."""
+    if source_features.size(0) < 2 or target_features.size(0) < 2:
+        return source_features.new_tensor(0.0)
+    src = source_features.float()
+    tgt = target_features.float()
+    total = src.new_tensor(0.0)
+    used = 0
+    for cls in range(int(num_classes)):
+        smask = source_labels.eq(cls)
+        tmask = target_mask & target_labels.eq(cls)
+        if int(smask.sum().item()) < 3 or int(tmask.sum().item()) < 3:
+            continue
+        sc = src[smask]
+        tc = tgt[tmask]
+        sc = sc - sc.mean(dim=0, keepdim=True)
+        tc = tc - tc.mean(dim=0, keepdim=True)
+        vs = sc.pow(2).mean(dim=0)
+        vt = tc.pow(2).mean(dim=0)
+        total = total + ((vs - vt).pow(2) / (vs + 1e-3)).mean()
+        used += 1
+    if used == 0:
+        return src.new_tensor(0.0)
+    return total / float(used)
+
+
 def coral_loss(source_features, target_features):
     """Deep CORAL: align second-order statistics."""
     if source_features.size(0) < 2 or target_features.size(0) < 2:
@@ -1557,7 +1584,11 @@ def run_epoch(
                 coral_term = (
                     coral_loss_weighted(source_output.features, target_output.features, stage2_weights)
                     if stage2_weights is not None
-                    else coral_loss(source_output.features, target_output.features)
+                    else (class_conditional_coral(source_output.features, source_y,
+                                    target_output.features, reliability_batch.labels,
+                                    reliability_batch.stable_mask, memory.num_classes)
+                          if os.environ.get("CLASS_CORAL", "0").strip() == "1"
+                          else coral_loss(source_output.features, target_output.features))
                 )
             # Label-free maturity and warmup gates are applied to all aligners.
             lmmd_time = (alignment_active_epochs if args.align_maturity_gate
