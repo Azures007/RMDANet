@@ -549,6 +549,9 @@ class DualReliabilityEncoder(nn.Module):
         else:
             self.spectral_encoder = None
         self.classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
+        if os.environ.get("DHS_HEAD", "0").strip() == "1":
+            self.aux_classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
+            self.aux_classifier.load_state_dict(self.classifier.state_dict())
         if self.use_spectral_branch:
             self.spectral_fusion = SpectralReliabilityFusion(
                 self.projection_dim,

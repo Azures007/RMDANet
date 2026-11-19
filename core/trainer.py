@@ -1514,8 +1514,12 @@ def run_epoch(
                     mixed_aux = 0.1 * (_lam * _mix_src + (1.0 - _lam) * _mix_tgt)
                 else:
                     mixed_aux = source_loss.new_tensor(0.0)
+                _pseudo_logits = strong_target_output.logits
+                if (os.environ.get("DHS_HEAD", "0").strip() == "1"
+                        and hasattr(student, "aux_classifier")):
+                    _pseudo_logits = student.aux_classifier(strong_target_output.features)
                 pseudo_loss = memory.weighted_pseudo_loss(
-                    strong_target_output.logits, reliability_batch
+                    _pseudo_logits, reliability_batch
                 )
                 if os.environ.get("CLUSTER_PSEUDO", "0").strip() == "1":
                     _cl = memory.cluster_pseudo_labels(teacher_target.features)
