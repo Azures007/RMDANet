@@ -1453,6 +1453,46 @@ def run_epoch(
                         teacher_target.features,
                         strong_probability,
                     )
+                if os.environ.get("PSEUDO_AUDIT", "0").strip() == "1":
+                    _nc = int(args.num_classes)
+                    _aud = getattr(memory, "_audit", None)
+                    if _aud is None or getattr(memory, "_audit_ep", -1) != epoch:
+                        if _aud is not None:
+                            _tot = float(_aud["w"].sum().item()) + 1e-9
+                            print(f"[PSEUDO-AUDIT] ep={_aud['ep']} steps={_aud['steps']} "
+                                  f"cand={[int(v) for v in _aud['cand'].tolist()]} "
+                                  f"accepted={[int(v) for v in _aud['acc'].tolist()]} "
+                                  f"weight_share={[round(float(v) / _tot, 3) for v in _aud['w']]}",
+                                  flush=True)
+                        _aud = {"ep": epoch, "steps": 0,
+                                "cand": torch.zeros(_nc), "acc": torch.zeros(_nc),
+                                "w": torch.zeros(_nc)}
+                        memory._audit = _aud
+                        memory._audit_ep = epoch
+                    with torch.no_grad():
+                        _tp_ = teacher_target.logits.argmax(1)
+                        _fp_ = reliability_batch.labels
+                        _stb_ = reliability_batch.stable_mask
+                        _rel_ = reliability_batch.reliability
+                        _aud["steps"] += 1
+                        _aud["cand"] += torch.bincount(_tp_, minlength=_nc).float().cpu()
+                        if bool(_stb_.any()):
+                            _sel_ = _fp_[_stb_]
+                            _aud["acc"] += torch.bincount(_sel_, minlength=_nc).float().cpu()
+                            _wgt_ = _rel_[_stb_].detach().pow(1.5).clamp_min(1e-4)
+                            _wacc = torch.zeros(_nc, dtype=_wgt_.dtype, device=_wgt_.device)
+                            _wacc.index_add_(0, _sel_, _wgt_)
+                            _aud["w"] += _wacc.float().cpu()
+                if (os.environ.get("PSEUDO_STATS", "0").strip() == "1"
+                        and getattr(memory, "_stats_ep", -1) != epoch):
+                    memory._stats_ep = epoch
+                    with torch.no_grad():
+                        _hard2 = reliability_batch.labels
+                        _soft2 = teacher_target.logits.detach().float().argmax(1)
+                        _dis_all = float(_hard2.ne(_soft2).float().mean().item())
+                        _stb2 = reliability_batch.stable_mask
+                        _dis_sel = float(_hard2[_stb2].ne(_soft2[_stb2]).float().mean().item()) if bool(_stb2.any()) else 0.0
+                        print(f"[HARDSOFT] ep={epoch} disagree_all={_dis_all:.4f} disagree_selected={_dis_sel:.4f}", flush=True)
                 # A perturbation test that does not reuse the stable_mask as evidence.
                 # This attenuates (does not hard-reject) pseudo-supervision when
                 # the prediction is brittle under a smooth spectral response change.
