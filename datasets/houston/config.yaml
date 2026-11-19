@@ -90,3 +90,4 @@ uda:
   eval_guided_filter: false
   eval_pair_bias: false
   eval_majority_k: 0
+gsd_m: 2.5

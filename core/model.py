@@ -106,7 +106,13 @@ class ScaleSelectiveMicroASPP(nn.Module):
         if mode not in {"single", "equal", "adaptive"}:
             raise ValueError("MicroASPP mode must be single, equal or adaptive.")
         self.mode = mode
-        specs = [(1, 1), (3, 1), (3, 2), (3, 3)]
+        _dil_env = os.environ.get("ASPP_DILATIONS", "").strip()
+        if _dil_env:
+            _dils = [int(v) for v in _dil_env.split(",") if v.strip()]
+            specs = [(1, 1)] + [(3, d) for d in _dils]
+            print(f"[ASPP] dilation override -> {_dils}")
+        else:
+            specs = [(1, 1), (3, 1), (3, 2), (3, 3)]
         self.branches = nn.ModuleList(
             [_ASPPBranch(in_channels, branch_channels, kernel, dilation) for kernel, dilation in specs]
         )

@@ -110,3 +110,4 @@ uda:
   eval_pair_eta: 0.3
   eval_pair_iters: 10
   eval_mm_eta: 0.5
+gsd_m: 1.3

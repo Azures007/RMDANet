@@ -241,6 +241,33 @@ def main():
             weighted = offset_mean * weight
             prob_sum = weighted if prob_sum is None else prob_sum + weighted
         probabilities=(prob_sum/weight_sum).numpy().astype('float64')
+        if os.environ.get('AGREE_SMOOTH','').strip()=='1':
+            from scipy.ndimage import gaussian_filter, uniform_filter
+            _sig = float(os.environ.get('AGREE_SIGMA', os.environ.get('SPATIAL_SMOOTH','2')))
+            _thr = float(os.environ.get('AGREE_THR','0.7'))
+            _rr = int(os.environ.get('AGREE_R','1'))
+            _nc = int(t.num_classes)
+            _pm = np.zeros((height,width,_nc), dtype='float32')
+            _pm[coordinates[:,0],coordinates[:,1]] = probabilities.astype('float32')
+            _sm = np.zeros_like(_pm)
+            for _c in range(_nc):
+                _sm[:,:,_c] = gaussian_filter(_pm[:,:,_c], sigma=_sig, mode='nearest')
+            _sm_v = _sm[coordinates[:,0],coordinates[:,1]].astype('float64')
+            _lab = probabilities.argmax(1)
+            _lab_map = np.full((height,width), -1, dtype=np.int16)
+            _lab_map[coordinates[:,0],coordinates[:,1]] = _lab
+            _valid_map = (_lab_map>=0).astype('float32')
+            _convv = uniform_filter(_valid_map, size=2*_rr+1, mode='nearest')
+            _agree = np.zeros((height,width), dtype='float32')
+            for _c in range(_nc):
+                _eq = (_lab_map==_c).astype('float32')
+                _conv = uniform_filter(_eq, size=2*_rr+1, mode='nearest')
+                _m = _lab_map==_c
+                _agree[_m] = _conv[_m]/(_convv[_m]+1e-8)
+            _agr_v = _agree[coordinates[:,0],coordinates[:,1]].astype('float64')
+            _sel = _agr_v >= _thr
+            probabilities = np.where(_sel[:,None], _sm_v, probabilities)
+            print(f"[AGREE-SMOOTH] sigma={_sig} thr={_thr} r={_rr} smoothed_frac={float(_sel.mean()):.3f}")
         _smooth_env = os.environ.get('SPATIAL_SMOOTH', '')
         _cfg_smooth = getattr(t, 'eval_spatial_smooth', None)
         if _smooth_env != '':
@@ -249,6 +276,20 @@ def main():
             smooth_sigma = float(_cfg_smooth)
         else:
             smooth_sigma = 4.0 if _key == 'pavia' else 0.0
+        if os.environ.get('ADAPTIVE_SMOOTH','').strip()=='1':
+            try:
+                import yaml as _yaml
+                from pathlib import Path as _Path
+                _ds = getattr(t, 'dataset', '')
+                _cfgp = _Path(__file__).resolve().parent.parent / 'datasets' / str(_ds) / 'config.yaml'
+                _cfg = _yaml.safe_load(_cfgp.read_text(encoding='utf-8')) or {}
+                _gsd = float(_cfg.get('gsd_m', os.environ.get('GSD_M', 0.0)))
+                _ps = int(getattr(t, 'patch_size', 7))
+                if _gsd > 0:
+                    smooth_sigma = float(max(0.0, min(3.0, round((60.0 - _gsd * _ps) / 20.0))))
+                print(f"[ADAPTIVE-SMOOTH] dataset={_ds} gsd={_gsd} patch={_ps} sigma={smooth_sigma}")
+            except Exception as _exc:
+                print(f"[ADAPTIVE-SMOOTH] skipped: {_exc}")
         _multi_env = os.environ.get('SPATIAL_SMOOTH_MULTI', '')
         multi = _multi_env == '1'
         sigmas = []
