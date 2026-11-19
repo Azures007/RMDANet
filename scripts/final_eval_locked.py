@@ -276,6 +276,33 @@ def main():
             smooth_sigma = float(_cfg_smooth)
         else:
             smooth_sigma = 4.0 if _key == 'pavia' else 0.0
+        if os.environ.get('EDGE_SMOOTH','').strip()=='1':
+            from scipy.ndimage import uniform_filter
+            _rad = int(os.environ.get('EDGE_RADIUS','8'))
+            _eps = float(os.environ.get('EDGE_EPS','1e-2'))
+            _nc = int(t.num_classes)
+            _guide = aligned.astype('float32').mean(axis=-1) if aligned.ndim == 3 else aligned.astype('float32')
+            _vm = np.linalg.norm(aligned, axis=-1) > 0 if aligned.ndim == 3 else np.ones_like(_guide, dtype=bool)
+            _gmin, _gmax = float(_guide[_vm].min()), float(_guide[_vm].max())
+            _I = ((_guide - _gmin) / (_gmax - _gmin + 1e-8)).astype('float32')
+            _pm = np.zeros((height,width,_nc), dtype='float32')
+            _pm[coordinates[:,0],coordinates[:,1]] = probabilities.astype('float32')
+            _size = 2*_rad+1
+            _mI = uniform_filter(_I, size=_size)
+            _varI = uniform_filter(_I*_I, size=_size) - _mI*_mI
+            _out = np.zeros_like(_pm)
+            for _c in range(_nc):
+                _mp = uniform_filter(_pm[:,:,_c], size=_size)
+                _mIp = uniform_filter(_I*_pm[:,:,_c], size=_size)
+                _a = (_mIp - _mI*_mp) / (_varI + _eps)
+                _b = _mp - _a*_mI
+                _out[:,:,_c] = uniform_filter(_a, size=_size)*_I + uniform_filter(_b, size=_size)
+            _prob = _out[coordinates[:,0], coordinates[:,1]].astype('float64')
+            _prob = np.clip(_prob, 0.0, None)
+            _denom = _prob.sum(1, keepdims=True)
+            _denom[_denom < 1e-12] = 1.0
+            probabilities = _prob / _denom
+            print(f"[EDGE-SMOOTH] radius={_rad} eps={_eps}")
         if os.environ.get('ADAPTIVE_SMOOTH','1').strip() != '0':
             try:
                 import yaml as _yaml
