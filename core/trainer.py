@@ -1322,6 +1322,22 @@ def run_epoch(
                     teacher_probability = memory.refine_probabilities(
                         teacher_probability, teacher_target.features
                     )
+                if os.environ.get("KNN_PROP", "0").strip() == "1":
+                    with torch.no_grad():
+                        _f = F.normalize(teacher_target.features.float(), dim=1)
+                        _sim = _f @ _f.t()
+                        _sim.fill_diagonal_(-1e4)
+                        _k = min(int(os.environ.get("KNN_K", "5")), _sim.size(0) - 1)
+                        if _k > 0:
+                            _top = torch.topk(_sim, k=_k, dim=1)
+                            _w = torch.softmax(_top.values / 0.10, dim=1)
+                            _nb = teacher_probability[_top.indices]
+                            _prop = (_w[:, :, None] * _nb).sum(dim=1)
+                            _g = float(os.environ.get("KNN_GAMMA", "0.2"))
+                            teacher_probability = ((1.0 - _g) * teacher_probability
+                                                   + _g * _prop)
+                            teacher_probability = teacher_probability / teacher_probability.sum(
+                                dim=1, keepdim=True).clamp_min(1e-8)
 
         optimizer.zero_grad(set_to_none=True)
         with autocast_context(device, args.amp):
