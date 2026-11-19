@@ -493,6 +493,42 @@ class ModelOutput:
 
 
 
+class HybridSpectral3DBranch(nn.Module):
+    """HybridSN-style 3D spectral-spatial branch (TAPDA backbone idea)."""
+
+    def __init__(self, bands: int, projection_dim: int, patch_size: int) -> None:
+        super().__init__()
+        self.conv1 = nn.Conv3d(1, 24, kernel_size=(7, 1, 1), stride=(2, 1, 1), bias=True)
+        self.bn1 = nn.BatchNorm3d(24)
+        self.conv2 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
+        self.bn2 = nn.BatchNorm3d(24)
+        self.conv3 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
+        self.bn3 = nn.BatchNorm3d(24)
+        spec_out = (bands - 7) // 2 + 1
+        if spec_out <= 0:
+            raise ValueError("bands too small for 3D spectral branch")
+        self.conv4 = nn.Conv3d(24, 128, kernel_size=(spec_out, 1, 1), bias=True)
+        self.bn4 = nn.BatchNorm3d(128)
+        self.conv5 = nn.Conv2d(128, 256, kernel_size=3, padding=1, bias=False)
+        self.bn5 = nn.BatchNorm2d(256)
+        self.conv6 = nn.Conv2d(256, 128, kernel_size=3, padding=1, bias=False)
+        self.bn6 = nn.BatchNorm2d(128)
+        self.fc = nn.Linear(128, projection_dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = x.unsqueeze(1)
+        h = F.relu(self.bn1(self.conv1(h)))
+        r = F.relu(self.bn2(self.conv2(h)))
+        r = self.bn3(self.conv3(r))
+        h = F.relu(h + r)
+        h = F.relu(self.bn4(self.conv4(h)))
+        h = h.squeeze(2)
+        h = F.relu(self.bn5(self.conv5(h)))
+        h = F.relu(self.bn6(self.conv6(h)))
+        h = h.mean(dim=(2, 3))
+        return self.fc(h)
+
+
 class DualReliabilityEncoder(nn.Module):
     def __init__(
         self,
@@ -568,6 +604,10 @@ class DualReliabilityEncoder(nn.Module):
         else:
             self.spectral_encoder = None
         self.classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
+        self.use_sp3d = os.environ.get("SP3D", "0").strip() == "1"
+        if self.use_sp3d:
+            self.sp3d = HybridSpectral3DBranch(self.bands, self.projection_dim, 7)
+            self.sp3d_w = float(os.environ.get("SP3D_W", "1.0"))
         if os.environ.get("DHS_HEAD", "0").strip() == "1":
             self.aux_classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
             self.aux_classifier.load_state_dict(self.classifier.state_dict())
@@ -638,6 +678,10 @@ class DualReliabilityEncoder(nn.Module):
             spectral_reliability = torch.ones(
                 context_features.size(0), device=context_features.device, dtype=context_features.dtype
             )
+        if getattr(self, "use_sp3d", False):
+            sp_feat = F.normalize(self.sp3d(x), dim=1)
+            sp_logits = self.classifier(sp_feat)
+            logits = logits + self.sp3d_w * sp_logits
         return ModelOutput(
             logits=logits,
             features=features,
