@@ -193,7 +193,16 @@ class ReliabilityPrototypeMemory:
         if logits is not None and threshold > 0.0:
             probabilities = F.softmax(logits.detach().float(), dim=1)
             confidence, prediction = probabilities.max(dim=1)
-            keep = prediction.eq(labels) & confidence.ge(threshold)
+            _tvec = torch.full_like(confidence, threshold)
+            _tmap_env = os.environ.get("P4_FILTER_MAP", "").strip()
+            if _tmap_env:
+                for _pair in _tmap_env.split(","):
+                    _pair = _pair.strip()
+                    if not _pair:
+                        continue
+                    _k, _v = _pair.split(":")
+                    _tvec = torch.where(labels.eq(int(_k)), torch.full_like(confidence, float(_v)), _tvec)
+            keep = prediction.eq(labels) & confidence.ge(_tvec)
             if not bool(keep.any()):
                 return
             features = features[keep]
@@ -932,6 +941,13 @@ class ReliabilityPrototypeMemory:
             reduction="none",
         )
         weights = batch.reliability[batch.stable_mask].detach().pow(1.5).clamp_min(1e-4)
+        _cw_env = os.environ.get("PSEUDO_CLASS_W", "").strip()
+        if _cw_env:
+            _cw = torch.ones(self.num_classes, device=weights.device, dtype=weights.dtype)
+            for _p in _cw_env.split(","):
+                _k, _v = _p.split(":")
+                _cw[int(_k)] = float(_v)
+            weights = weights * _cw[batch.labels[batch.stable_mask]]
         if self.strict_class_balance_strength > 0:
             selected_labels = batch.labels[batch.stable_mask]
             class_counts = torch.bincount(

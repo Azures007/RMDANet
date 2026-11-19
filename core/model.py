@@ -604,6 +604,18 @@ class DualReliabilityEncoder(nn.Module):
         else:
             self.spectral_encoder = None
         self.classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
+        self.use_ctx_branch = (os.environ.get("CTX_CH", "0").strip() == "1"
+                               or os.environ.get("CTX_DERIV", "0").strip() == "1")
+        if self.use_ctx_branch:
+            _cin = int(os.environ.get("CTX_EXTRA_CH", str(self.bands)))
+            self.ctx_branch = nn.Sequential(
+                nn.Conv2d(_cin, 64, kernel_size=3, padding=1, bias=False),
+                nn.BatchNorm2d(64), nn.SiLU(inplace=True),
+                nn.Conv2d(64, 128, kernel_size=3, padding=1, bias=False),
+                nn.BatchNorm2d(128), nn.SiLU(inplace=True),
+            )
+            self.ctx_fc = nn.Linear(128, self.projection_dim)
+            self.ctx_w = float(os.environ.get("CTX_W", "1.0"))
         self.use_sp3d = os.environ.get("SP3D", "0").strip() == "1"
         if self.use_sp3d:
             self.sp3d = HybridSpectral3DBranch(self.bands, self.projection_dim, 7)
@@ -656,7 +668,12 @@ class DualReliabilityEncoder(nn.Module):
     def forward(self, x: torch.Tensor) -> ModelOutput:
         if x.ndim != 4:
             raise ValueError("Expected input shape [batch, bands, height, width].")
-        features3d = self.local3d(x)
+        x_main = x
+        ctx_in = None
+        if getattr(self, "use_ctx_branch", False) and x.shape[1] > self.bands:
+            x_main = x[:, : self.bands]
+            ctx_in = x[:, self.bands :]
+        features3d = self.local3d(x_main)
         spatial = features3d.mean(dim=2)
         spatial = self.semantic2d(spatial)
         spatial, scale_weights = self.micro_aspp(spatial)
@@ -664,7 +681,7 @@ class DualReliabilityEncoder(nn.Module):
         context_features = F.normalize(self.projection(pooled), dim=1)
         context_logits = self.classifier(context_features)
         if self.spectral_encoder is not None:
-            spectral_features = self.spectral_encoder(x)
+            spectral_features = self.spectral_encoder(x_main)
             spectral_logits = self.classifier(spectral_features)
             features, _, spectral_reliability = self.spectral_fusion(
                 context_features, spectral_features, context_logits, spectral_logits
@@ -678,6 +695,10 @@ class DualReliabilityEncoder(nn.Module):
             spectral_reliability = torch.ones(
                 context_features.size(0), device=context_features.device, dtype=context_features.dtype
             )
+        if ctx_in is not None:
+            cf = self.ctx_branch(ctx_in).mean(dim=(2, 3))
+            cf = F.normalize(self.ctx_fc(cf), dim=1)
+            logits = logits + self.ctx_w * self.classifier(cf)
         if getattr(self, "use_sp3d", False):
             sp_feat = F.normalize(self.sp3d(x), dim=1)
             sp_logits = self.classifier(sp_feat)

@@ -252,6 +252,12 @@ def main():
             _sm = np.zeros_like(_pm)
             for _c in range(_nc):
                 _sm[:,:,_c] = gaussian_filter(_pm[:,:,_c], sigma=_sig, mode='nearest')
+            _pcs = os.environ.get("PERCLASS_SIGMA", "").strip()
+            if _pcs:
+                for _p in _pcs.split(","):
+                    _k, _v = _p.split(":")
+                    if float(_v) <= 0.0:
+                        _sm[:, :, int(_k)] = _pm[:, :, int(_k)]
             _sm_v = _sm[coordinates[:,0],coordinates[:,1]].astype('float64')
             _lab = probabilities.argmax(1)
             _lab_map = np.full((height,width), -1, dtype=np.int16)
@@ -264,6 +270,12 @@ def main():
                 _conv = uniform_filter(_eq, size=2*_rr+1, mode='nearest')
                 _m = _lab_map==_c
                 _agree[_m] = _conv[_m]/(_convv[_m]+1e-8)
+            _pcs = os.environ.get("PERCLASS_SIGMA", "").strip()
+            if _pcs:
+                for _p in _pcs.split(","):
+                    _k, _v = _p.split(":")
+                    if float(_v) <= 0.0:
+                        _sm[:, :, int(_k)] = _pm[:, :, int(_k)]
             _agr_v = _agree[coordinates[:,0],coordinates[:,1]].astype('float64')
             _sel = _agr_v >= _thr
             probabilities = np.where(_sel[:,None], _sm_v, probabilities)

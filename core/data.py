@@ -518,6 +518,10 @@ class PatchDataset(Dataset):
             if self.multiscale_sizes:
                 extra_radius = max(self.radius, max(self.multiscale_sizes) // 2)
         self.extra_radius = extra_radius
+        self.ctx_on = os.environ.get("CTX_CH", "0").strip() == "1"
+        self.ctx_win = int(os.environ.get("CTX_WIN", "15"))
+        if self.ctx_on:
+            self.extra_radius = max(self.extra_radius, self.ctx_win // 2)
         self._class_indices = {}
         if os.environ.get("MIXUP_AUG", "").strip() == "1" and labels is not None:
             for idx, lab in enumerate(labels):
@@ -635,6 +639,25 @@ class PatchDataset(Dataset):
                 tensor.unsqueeze(0), size=(self.patch_size, self.patch_size),
                 mode="bilinear", align_corners=False).squeeze(0)
             patch = tensor.numpy().transpose(1, 2, 0)
+        if os.environ.get("CTX_DERIV", "0").strip() == "1":
+            _d = np.diff(patch, axis=2)
+            _rng = np.random.default_rng(0)
+            _proj = _rng.standard_normal((_d.shape[2], 16)).astype(np.float32) / np.sqrt(_d.shape[2])
+            _d16 = np.einsum('hwc,ck->hwk', _d, _proj).astype(np.float32)
+            patch = np.concatenate([patch, _d16], axis=2)
+        if self.ctx_on:
+            _half = self.ctx_win // 2
+            _rp = row - _half
+            _cp = col - _half
+            ctx_patch = np.asarray(self.image[_rp:_rp + self.ctx_win, _cp:_cp + self.ctx_win],
+                                   dtype=np.float32)
+            ctx_t = torch.from_numpy(ctx_patch.transpose(2, 0, 1)).unsqueeze(0)
+            ctx_t = torch.nn.functional.avg_pool2d(ctx_t, kernel_size=2, stride=2)
+            if ctx_t.shape[-1] != self.patch_size:
+                ctx_t = torch.nn.functional.interpolate(ctx_t, size=(self.patch_size, self.patch_size),
+                                                        mode="bilinear", align_corners=False)
+            ctx_np = ctx_t.squeeze(0).numpy().transpose(1, 2, 0)
+            patch = np.concatenate([patch, ctx_np], axis=2)
         if self.augment:
             patch = self._augment_patch(patch)
         if os.environ.get("EDGE_ENHANCE", "").strip() == "1":

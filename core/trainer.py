@@ -1319,7 +1319,12 @@ def run_epoch(
 
         with torch.no_grad():
             if args.use_prat:
-                styled_source, prat_metadata = prat(source_x, target_x, style_strength)
+                if (os.environ.get("CTX_CH", "0").strip() == "1" or os.environ.get("CTX_DERIV", "0").strip() == "1") and source_x.shape[1] > getattr(prat, "bands", 0):
+                    _pb = int(getattr(prat, "bands", source_x.shape[1]))
+                    _styled_main, prat_metadata = prat(source_x[:, :_pb], target_x[:, :_pb], style_strength)
+                    styled_source = torch.cat([_styled_main, source_x[:, _pb:]], dim=1)
+                else:
+                    styled_source, prat_metadata = prat(source_x, target_x, style_strength)
             else:
                 styled_source = source_x
                 prat_metadata = zero_prat_metadata(source_x)
