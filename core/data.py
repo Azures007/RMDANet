@@ -576,7 +576,7 @@ class PatchDataset(Dataset):
             noise = np.random.normal(0.0, 0.015, size=patch.shape).astype(np.float32)
             patch = scale * patch + noise
         # Frequency-domain augmentation: simulate sensor/illumination variance
-        if np.random.random() < 0.4:
+        if os.environ.get("FREQ_AUG_OFF", "0").strip() != "1" and np.random.random() < 0.4:
             patch = PatchDataset._frequency_augment(patch)
         if os.environ.get("FFT_AUG", "").strip() == "1" and np.random.random() < 0.7:
             patch = _apply_fft_style(patch, float(os.environ.get("FFT_AUG_BETA", "0.5")))

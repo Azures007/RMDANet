@@ -645,7 +645,7 @@ def strong_target_augmentation(x: torch.Tensor, args: argparse.Namespace) -> tor
         batch, bands, 1, 1, device=x.device
     )
     scale = scale.view(batch, 1, bands)
-    scale = F.avg_pool1d(scale, kernel_size=5, stride=1, padding=2)
+    scale = F.avg_pool1d(scale, kernel_size=5, stride=1, padding=2, count_include_pad=False)
     scale = scale.view(batch, bands, 1, 1)
     augmented = augmented * scale
     augmented = augmented + float(args.target_noise_std) * torch.randn_like(augmented)
