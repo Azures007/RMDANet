@@ -1747,11 +1747,47 @@ def run_epoch(
                 }
                 family_totals_map = family_totals(family_values)
 
-        scaler.scale(total_loss).backward()
-        scaler.unscale_(optimizer)
-        torch.nn.utils.clip_grad_norm_(student.parameters(), args.grad_clip)
-        scaler.step(optimizer)
-        scaler.update()
+        _spgtr_on = os.environ.get("SPGTR", "0").strip() == "1"
+        if _spgtr_on:
+            _src_group = (source_loss
+                          + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
+                          + args.lambda_spectral_aux * spectral_aux)
+            _adapt_group = total_loss - _src_group
+            _params = [p for p in student.parameters() if p.requires_grad]
+            _gs = torch.autograd.grad(scaler.scale(_src_group), _params,
+                                      retain_graph=True, allow_unused=True)
+            _gu = torch.autograd.grad(scaler.scale(_adapt_group), _params,
+                                      retain_graph=False, allow_unused=True)
+            _names = [n for n, p in student.named_parameters() if p.requires_grad]
+            _cls_src_only = os.environ.get("SPGTR_CLS_SRC_ONLY", "1").strip() == "1"
+            _conf_cnt, _tot_cnt = 0, 0
+            with torch.no_grad():
+                for _p, _a, _b, _n in zip(_params, _gs, _gu, _names):
+                    _a = torch.zeros_like(_p) if _a is None else _a
+                    _b = torch.zeros_like(_p) if _b is None else _b
+                    if _cls_src_only and _n.startswith("classifier."):
+                        _g = _a
+                    else:
+                        _dot = (_a * _b).sum()
+                        _tot_cnt += 1
+                        if _dot < 0:
+                            _conf_cnt += 1
+                            _b = _b - (_dot / (_a.pow(2).sum() + 1e-12)) * _a
+                        _g = _a + _b
+                    _p.grad = _g
+            _conflict_ratio = _conf_cnt / max(1, _tot_cnt)
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(student.parameters(), args.grad_clip)
+            scaler.step(optimizer)
+            scaler.update()
+            if os.environ.get("SPGTR_LOG", "1").strip() == "1":
+                print(f"[SPGTR] conflict_ratio={_conflict_ratio:.3f} cls_src_only={_cls_src_only}", flush=True)
+        else:
+            scaler.scale(total_loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(student.parameters(), args.grad_clip)
+            scaler.step(optimizer)
+            scaler.update()
         if getattr(args, "use_ema_teacher", True):
             update_ema(student, teacher, args.ema_decay)
         else:

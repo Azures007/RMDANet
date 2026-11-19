@@ -203,6 +203,30 @@ class ReliabilityPrototypeMemory:
                     _k, _v = _pair.split(":")
                     _tvec = torch.where(labels.eq(int(_k)), torch.full_like(confidence, float(_v)), _tvec)
             keep = prediction.eq(labels) & confidence.ge(_tvec)
+            if os.environ.get("P4_STATS", "0").strip() == "1":
+                with torch.no_grad():
+                    _ncls = self.num_classes
+                    _occ = torch.bincount(labels, minlength=_ncls).float()
+                    _corr = torch.bincount(labels[prediction.eq(labels)], minlength=_ncls).float()
+                    _pass = torch.bincount(labels[keep], minlength=_ncls).float()
+                    _st = getattr(self, "_p4_stats", None)
+                    if _st is None:
+                        _st = {"calls": 0, "occ": torch.zeros(_ncls), "corr": torch.zeros(_ncls),
+                               "pass": torch.zeros(_ncls)}
+                    _st["calls"] += 1
+                    _st["occ"] += _occ.cpu()
+                    _st["corr"] += _corr.cpu()
+                    _st["pass"] += _pass.cpu()
+                    self._p4_stats = _st
+                    if _st["calls"] % 200 == 0:
+                        _occ_m = (_st["occ"] / _st["calls"]).tolist()
+                        _corr_m = (_st["corr"] / _st["calls"]).tolist()
+                        _pass_m = (_st["pass"] / _st["calls"]).tolist()
+                        print("[P4-STATS] calls=%d occ=%s corr=%s pass=%s" % (
+                            _st["calls"],
+                            [round(v, 1) for v in _occ_m],
+                            [round(v, 1) for v in _corr_m],
+                            [round(v, 1) for v in _pass_m]), flush=True)
             if not bool(keep.any()):
                 return
             features = features[keep]
