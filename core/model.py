@@ -196,6 +196,16 @@ class CenterGuidedPooling(nn.Module):
         # alpha = sigmoid(learnable logit), initialised near zero so the module
         # starts from the stable GAP baseline and only deviates when helpful.
         self._alpha_logit = nn.Parameter(torch.tensor(float(alpha_logit))) if self.residual else None
+        self._crre = os.environ.get("CRRE", "0").strip() == "1"
+        if self._crre:
+            self.crre_mlp = nn.Sequential(
+                nn.Linear(channels * 2, 64),
+                nn.SiLU(inplace=True),
+                nn.Linear(64, channels),
+            )
+            nn.init.zeros_(self.crre_mlp[-1].weight)
+            nn.init.zeros_(self.crre_mlp[-1].bias)
+            self.crre_alpha = nn.Parameter(torch.tensor(0.1))
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         batch, channels, height, width = x.shape
@@ -237,6 +247,18 @@ class CenterGuidedPooling(nn.Module):
         if self.residual and self.mode == "guided":
             alpha = torch.sigmoid(self._alpha_logit)
             pooled = global_descriptor + alpha * (pooled - global_descriptor)
+        if getattr(self, "_crre", False):
+            flat = x.flatten(2)
+            n_pos = flat.shape[2]
+            idx = (height // 2) * width + (width // 2)
+            f0 = flat[:, :, idx]
+            mean_all = flat.mean(dim=2)
+            neigh_mean = (mean_all * n_pos - f0) / max(1, n_pos - 1)
+            msq_all = flat.pow(2).mean(dim=2)
+            var = ((msq_all * n_pos - n_pos * neigh_mean.pow(2)
+                    - (f0 - neigh_mean).pow(2)) / max(1, n_pos - 1)).clamp_min(0.0)
+            r = self.crre_mlp(torch.cat([f0 - neigh_mean, var], dim=1))
+            pooled = pooled + self.crre_alpha * r
         attention_map = attention.view(batch, height, width)
         return pooled, weights, attention_map
 
