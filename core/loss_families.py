@@ -27,19 +27,6 @@ FAMILY_MEMBERS: dict[str, tuple[str, ...]] = {
     "L_self": ("pseudo_ce",),
 }
 
-SUBTERM_DESCRIPTIONS: dict[str, str] = {
-    "source_ce": "source-domain cross entropy",
-    "prat_styled_ce": "CE on PRAT style-transferred source view",
-    "spectral_aux_ce": "auxiliary CE of the centre-spectrum branch",
-    "cca": "class-conditional prototype alignment (hard-negative softplus)",
-    "source_metric": "source prototype metric learning (hard-negative hinge)",
-    "coral": "second-order (covariance) feature alignment",
-    "lmmd": "reliability-weighted class-conditional mean alignment",
-    "style_pair": "source vs styled-source composite consistency (SKL+feature+scale+centre)",
-    "scale_mi": "scale-weight mutual-information regulariser",
-    "teacher_soft": "EMA-teacher soft consistency",
-    "pseudo_ce": "reliability-weighted target pseudo-label CE",
-}
 
 
 def family_totals(values: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:

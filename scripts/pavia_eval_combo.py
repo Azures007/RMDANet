@@ -71,7 +71,6 @@ def add(name, p):
 
 add("P4map+sigma_only", base)
 add("P4map+sigma+msHead", (1 - a.eta) * base + a.eta * p_ms)
-add("P4map+msHead_sig3", None) if False else None
 with open(a.out, "a", encoding="utf-8") as f:
     for r in rows:
         f.write(json.dumps(r, ensure_ascii=False) + "\n")

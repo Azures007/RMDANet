@@ -75,41 +75,25 @@ def apply_ablate(args):
     if row["rtml"]:
         args.pseudo_mode = "history"
         args.use_probability_history = True
-        args.use_time_score = True
-        args.use_feature_score = True
-        args.use_guard = True
         args.use_prototype_veto = True
-        args.use_spatial_reliability = True
         args.use_target_prototypes = True
         args.reliability_weighted_prototype_update = True
         args.adaptive_anchor = True
-        args.use_confusion_loss = True
         # optional fine-grained overrides (rows created with --tag)
-        if row.get("guard") is not None:
-            args.use_guard = bool(row["guard"])
-        if row.get("spatial") is not None:
-            args.use_spatial_reliability = bool(row["spatial"])
         if row.get("proto") is not None:
             args.use_target_prototypes = bool(row["proto"])
             args.use_prototype_veto = bool(row["proto"])
             args.reliability_weighted_prototype_update = bool(row["proto"])
-        if row.get("confusion") is not None:
-            args.use_confusion_loss = bool(row["confusion"])
         if row.get("history") is not None and not int(row["history"]):
             args.pseudo_mode = "current"
             args.use_probability_history = False
     else:
         args.pseudo_mode = "current"
         args.use_probability_history = False
-        args.use_time_score = False
-        args.use_feature_score = False
-        args.use_guard = False
         args.use_prototype_veto = False
-        args.use_spatial_reliability = False
         args.use_target_prototypes = False
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
-        args.use_confusion_loss = False
     return args
 
 

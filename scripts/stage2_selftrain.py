@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from data import (  # noqa: E402
-    PatchDataset, align_target_bands, coordinates_from_mask, labels_at_coordinates,
+    PatchDataset, align_target_bands, coordinates_from_mask,
     load_source_scene, load_target_image_only,
 )
 from trainer import build_parser  # noqa: E402

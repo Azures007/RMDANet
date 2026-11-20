@@ -333,7 +333,7 @@ def load_config_into_args(args: argparse.Namespace, config_path: str) -> argpars
         cfg = yaml.safe_load(f)
     if not isinstance(cfg, dict):
         raise ValueError(f"Config must be a dict, got {type(cfg)}")
-    for section_name, section in cfg.items():
+    for _section_name, section in cfg.items():
         if not isinstance(section, dict):
             continue
         for key, value in section.items():
@@ -352,16 +352,10 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     args.prat_mode = "full"
     args.pseudo_mode = "history"  # off | current | history
     args.use_probability_history = True
-    args.use_time_score = False
-    args.use_feature_score = False
-    args.use_view_score = True
-    args.use_guard = False
     args.use_prototype_veto = False
-    args.use_spatial_reliability = True
     args.use_target_prototypes = True
     args.reliability_weighted_prototype_update = True
     args.adaptive_anchor = True
-    args.use_confusion_loss = True
     args.use_spectral_aux = True
     args.aspp_mode = "adaptive"
     args.pooling_mode = "guided"
@@ -372,34 +366,21 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     if profile == "main_base":
         args.use_prat = False
         args.pseudo_mode = "off"
-        args.use_guard = False
         args.use_prototype_veto = False
-        args.use_spatial_reliability = False
         args.use_target_prototypes = False
-        args.use_confusion_loss = False
     elif profile == "main_prat":
         args.pseudo_mode = "off"
-        args.use_guard = False
         args.use_prototype_veto = False
-        args.use_spatial_reliability = False
         args.use_target_prototypes = False
-        args.use_confusion_loss = False
     elif profile == "main_ema_st":
         args.pseudo_mode = "current"
-        args.use_guard = False
         args.use_prototype_veto = False
-        args.use_spatial_reliability = False
         args.use_target_prototypes = False
-        args.use_confusion_loss = False
     elif profile == "main_reliability":
-        args.use_guard = False
         args.use_prototype_veto = False
-        args.use_spatial_reliability = False
         args.use_target_prototypes = False
-        args.use_confusion_loss = False
     elif profile == "main_cempa":
-        args.use_guard = False
-        args.use_spatial_reliability = False
+        pass  # deprecated profile: only removed no-op switches
     elif profile == "prat_off_fulladapt":
         args.use_prat = False
     elif profile in {"prat_fixed", "prat_phase", "prat_phase_energy", "prat_replace"}:
@@ -407,40 +388,35 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     elif profile == "rel_no_prob_history":
         args.use_probability_history = False
     elif profile == "rel_no_time":
-        args.use_time_score = False
+        pass  # deprecated profile: only removed no-op switches
     elif profile == "rel_no_feature":
-        args.use_feature_score = False
+        pass  # deprecated profile: only removed no-op switches
     elif profile == "rel_no_view":
-        args.use_view_score = False
+        pass  # deprecated profile: only removed no-op switches
     elif profile == "rel_no_guard":
-        args.use_guard = False
+        pass  # deprecated profile: only removed no-op switches
     elif profile == "rel_no_proto_veto":
         args.use_prototype_veto = False
     elif profile == "rel_no_spatial":
-        args.use_spatial_reliability = False
+        pass  # deprecated profile: only removed no-op switches
     elif profile == "proto_source_only":
         args.use_target_prototypes = False
-        args.use_confusion_loss = False
     elif profile == "proto_single_fixed":
         args.cempa_num_subprototypes = 1
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
-        args.use_confusion_loss = False
     elif profile == "proto_multi_unweighted":
         args.cempa_num_subprototypes = 3
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
-        args.use_confusion_loss = False
     elif profile == "proto_multi_weighted":
         args.cempa_num_subprototypes = 3
         args.reliability_weighted_prototype_update = True
         args.adaptive_anchor = False
-        args.use_confusion_loss = False
     elif profile == "proto_adaptive":
         args.cempa_num_subprototypes = 3
         args.reliability_weighted_prototype_update = True
         args.adaptive_anchor = True
-        args.use_confusion_loss = False
     elif profile == "proto_full3":
         args.cempa_num_subprototypes = 3
     elif profile == "aspp_single":
@@ -504,7 +480,7 @@ def set_seed(seed: int, deterministic: bool) -> None:
         torch.backends.cudnn.benchmark = True
 
 
-def seed_worker(worker_id: int) -> None:
+def seed_worker(_worker_id: int) -> None:
     worker_seed = torch.initial_seed() % (2**32)
     np.random.seed(worker_seed)
     random.seed(worker_seed)

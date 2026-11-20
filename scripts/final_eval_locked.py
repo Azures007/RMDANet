@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 import numpy as np
 import torch
+import torch.nn.functional as F
 def apply_temperature(probabilities, temperature):
     if abs(float(temperature) - 1.0) < 1e-6:
         return probabilities
@@ -21,7 +22,7 @@ from data import (PatchDataset,align_target_bands,coordinates_from_mask,
                   labels_at_coordinates,load_source_scene,load_target_ground_truth_only,
                   load_target_image_only)
 from trainer import (DualReliabilityEncoder,build_parser,build_target_evaluation_loader,
-                     evaluate_target,set_seed,predict_probabilities)
+                     evaluate_target,predict_probabilities)
 
 def main():
     p=argparse.ArgumentParser()
@@ -171,7 +172,6 @@ def main():
         _src_feats = None
         _src_labels = None
         if _use_knn:
-            import torch.nn.functional as F
             from data import PatchDataset as _PD, budgeted_source_split as _bss
             _src_scene = load_source_scene(t.data_path, t.source_name, t.num_classes)
             _src_gt, _ = _bss(_src_scene.ground_truth,
@@ -217,7 +217,6 @@ def main():
                         logits_sum = logits_sum / 4.0
                     _probs = torch.softmax(logits_sum, dim=1)
                     if _use_knn and _src_feats is not None:
-                        import torch.nn.functional as F
                         _feat = F.normalize(model(x).features.float(), dim=1)
                         _sims = _feat @ _src_feats.t()
                         _scores = []

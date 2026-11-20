@@ -21,7 +21,6 @@ class ReliabilityBatch:
     spatial_probabilities: torch.Tensor
     spatial_score: torch.Tensor
     spatial_support: torch.Tensor
-    prototype_agreement: torch.Tensor
 
 
 class ReliabilityPrototypeMemory:
@@ -354,7 +353,6 @@ class ReliabilityPrototypeMemory:
             spatial_probabilities=probabilities,
             spatial_score=zeros,
             spatial_support=zeros,
-            prototype_agreement=false,
         )
 
     @torch.no_grad()
@@ -407,7 +405,6 @@ class ReliabilityPrototypeMemory:
             spatial_probabilities=aligned,
             spatial_score=zeros,
             spatial_support=zeros,
-            prototype_agreement=torch.ones_like(agreement),
         )
 
     def class_thresholds(self) -> torch.Tensor:
@@ -702,7 +699,6 @@ class ReliabilityPrototypeMemory:
             spatial_probabilities=spatial_probabilities,
             spatial_score=spatial_score,
             spatial_support=spatial_support,
-            prototype_agreement=torch.ones_like(agreement),
         )
 
     @torch.no_grad()

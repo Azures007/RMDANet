@@ -42,7 +42,6 @@ def view_continuum(feat):
 
 def view_neighborhood(img, coords, W):
     # 3x3 mean spectrum via per-band uniform filter, then sample at coords
-    H = img.shape[0]
     mean = np.stack([uniform_filter(img[:, :, b], size=3, mode="nearest")
                      for b in range(img.shape[2])], axis=-1)
     flat = mean.reshape(-1, img.shape[-1])[coords[:, 0] * W + coords[:, 1]].astype(np.float32)

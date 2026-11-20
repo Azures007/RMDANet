@@ -26,7 +26,6 @@ def l2n(x):
 
 def mean_spectra(img, coords, W, size):
     H = img.shape[0]
-    out = np.empty((len(coords), img.shape[2]), dtype=np.float32)
     tmp = np.empty((H, img.shape[1], img.shape[2]), dtype=np.float32)
     for b in range(img.shape[2]):
         tmp[:, :, b] = uniform_filter(img[:, :, b], size=size, mode="nearest")

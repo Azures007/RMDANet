@@ -53,9 +53,7 @@ def metrics_from_confusion(matrix: np.ndarray) -> dict:
     oa = float(np.trace(matrix) / max(total, 1) * 100.0)
     recalls = np.diag(matrix) / np.clip(matrix.sum(axis=1), 1, None)
     aa = float(recalls.mean() * 100.0)
-    row = matrix / np.clip(matrix.sum(axis=1, keepdims=True), 1, None)
-    col = matrix.sum(axis=0, keepdims=True) / max(total, 1)
-    pe = float((row.sum(axis=0) * col).sum()) if False else float(
+    pe = float(
         (matrix.sum(axis=0) / max(total, 1) * matrix.sum(axis=1) / max(total, 1)).sum())
     kappa = float((oa / 100.0 - pe) / max(1e-12, 1.0 - pe))
     return {
@@ -164,7 +162,6 @@ def main() -> None:
         adjusted = probabilities * np.exp(args.alpha * log_ratio)[None, :]
     else:
         # P3: class-wise margin driven by unsupervised prediction entropy.
-        logits = np.log(np.clip(probabilities, 1e-8, None))
         predicted = probabilities.argmax(axis=1)
         entropy = -(probabilities * np.log(np.clip(probabilities, 1e-8, None))).sum(axis=1)
         class_entropy = np.array([

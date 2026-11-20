@@ -68,8 +68,7 @@ def rep(name, p):
     pred = p.argmax(1)
     oa = float((pred[msk] == gtl[msk]).mean() * 100)
     rec = [float((pred[msk & (gtl == c)] == c).mean() * 100) for c in range(C)]
-    print(f"{name}: OA={oa:.2f} AA={np.mean(rec):.2f} per_class={[round(r, typeof) for r, typeof in zip(rec, rec)]}" if False else
-          f"{name}: OA={oa:.2f} AA={np.mean(rec):.2f} per_class={[round(r,1) for r in rec]}", flush=True)
+    print(f"{name}: OA={oa:.2f} AA={np.mean(rec):.2f} per_class={[round(r, 1) for r in rec]}", flush=True)
 
 
 rep("HyperSIGMA only", hs)

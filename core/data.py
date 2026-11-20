@@ -162,7 +162,6 @@ def _apply_pretrained_features(patch: np.ndarray) -> np.ndarray:
 class SceneData:
     image: np.ndarray
     ground_truth: np.ndarray | None
-    class_names: list[str]
 
 
 def _load_mat(path: Path) -> dict:
@@ -317,7 +316,7 @@ def load_source_scene(data_path: str | Path, name: str = "Houston13", num_classe
         image = load_whu_image(str(root), name)
         ground_truth = load_whu_gt(str(root), name, num_classes)
         image = robust_scene_normalize(image, mode=normalize_mode)
-        return SceneData(image=image, ground_truth=ground_truth, class_names=[f"Class{i}" for i in range(1, num_classes+1)])
+        return SceneData(image=image, ground_truth=ground_truth)
     image = _read_mat_image(root / f"{name}.mat")
     ground_truth = _read_mat_ground_truth(root / f"{name}_{num_classes}gt.mat")
     if image.shape[:2] != ground_truth.shape:
@@ -325,7 +324,7 @@ def load_source_scene(data_path: str | Path, name: str = "Houston13", num_classe
             f"Source image and label shapes differ: {image.shape[:2]} vs {ground_truth.shape}."
         )
     image = robust_scene_normalize(image, mode=normalize_mode)
-    return SceneData(image=image, ground_truth=ground_truth, class_names=HOUSTON_CLASS_NAMES.copy())
+    return SceneData(image=image, ground_truth=ground_truth)
 
 
 def load_target_image_only(data_path: str | Path, name: str = "Houston18", normalize_mode: str = "l2") -> SceneData:
@@ -334,9 +333,9 @@ def load_target_image_only(data_path: str | Path, name: str = "Houston18", norma
     if name.lower() in ['longkou', 'honghu']:
         image = load_whu_image(str(root), name)
         image = robust_scene_normalize(image, mode=normalize_mode)
-        return SceneData(image=image, ground_truth=None, class_names=[])
+        return SceneData(image=image, ground_truth=None)
     image = robust_scene_normalize(_read_mat_image(root / f"{name}.mat"), mode=normalize_mode)
-    return SceneData(image=image, ground_truth=None, class_names=HOUSTON_CLASS_NAMES.copy())
+    return SceneData(image=image, ground_truth=None)
 
 
 def load_target_ground_truth_only(data_path: str | Path, name: str = "Houston18", num_classes: int = 7) -> np.ndarray:
