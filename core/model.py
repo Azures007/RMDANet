@@ -33,6 +33,37 @@ class ConvNormAct3D(nn.Sequential):
         )
 
 
+class HybridSNEncoder(nn.Module):
+    """HybridSN-style 3D spectral-spatial stem (TAPDA / SSSE design).
+
+    Returns a 5D tensor [B, 128, 1, H, W] so the existing pipeline
+    (mean over spectral dim) keeps working unchanged.
+    """
+
+    def __init__(self, bands: int) -> None:
+        super().__init__()
+        self.conv1 = nn.Conv3d(1, 24, kernel_size=(7, 1, 1), stride=(2, 1, 1), bias=True)
+        self.bn1 = nn.BatchNorm3d(24)
+        self.conv2 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
+        self.bn2 = nn.BatchNorm3d(24)
+        self.conv3 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
+        self.bn3 = nn.BatchNorm3d(24)
+        spec_out = (int(bands) - 7) // 2 + 1
+        if spec_out <= 0:
+            raise ValueError("bands too small for HybridSN stem")
+        self.conv4 = nn.Conv3d(24, 128, kernel_size=(spec_out, 1, 1), bias=True)
+        self.bn4 = nn.BatchNorm3d(128)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = x.unsqueeze(1)
+        h = F.relu(self.bn1(self.conv1(h)))
+        r = F.relu(self.bn2(self.conv2(h)))
+        r = self.bn3(self.conv3(r))
+        h = F.relu(h + r)
+        h = self.bn4(self.conv4(h))      # [B,128,1,H,W]
+        return F.silu(h)
+
+
 class LocalSpectralSpatialEncoder(nn.Module):
     def __init__(self) -> None:
         super().__init__()
@@ -584,9 +615,15 @@ class DualReliabilityEncoder(nn.Module):
         self.pooling_mode = pooling_mode
         self.spectral_fusion_mode = spectral_fusion_mode
         self.pool_gate_init = tuple(gate_init_value for gate_init_value in pool_gate_init)
-        self.local3d = LocalSpectralSpatialEncoder()
+        if os.environ.get("BACKBONE", "local").strip() == "hybridsn":
+            self.local3d = HybridSNEncoder(bands=self.bands)
+            _stem_ch = 128
+            print(f"[BACKBONE] HybridSN stem enabled (bands={self.bands})")
+        else:
+            self.local3d = LocalSpectralSpatialEncoder()
+            _stem_ch = 64
         self.semantic2d = nn.Sequential(
-            ResidualBlock2D(64, 96, dropout=0.06),
+            ResidualBlock2D(_stem_ch, 96, dropout=0.06),
             ResidualBlock2D(96, 128, dropout=0.08),
             ResidualBlock2D(128, 128, dropout=0.08),
         )

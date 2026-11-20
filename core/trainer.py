@@ -1052,6 +1052,18 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             stratified_fraction=args.target_sampling_stratified_fraction,
         )
         target_coordinates = target_coordinates_all[subset]
+    _spec_path = os.environ.get("SPEC_TEACHER", "").strip()
+    if _spec_path:
+        import numpy as _np
+        _sd = _np.load(_spec_path)
+        _cmap = {tuple(_c): _i for _i, _c in enumerate(_sd["coords"].tolist())}
+        _rows = [_cmap.get(tuple(_c), -1) for _c in target_coordinates.tolist()]
+        _arr = _np.zeros((len(_rows), _sd["probs"].shape[1]), dtype=_np.float32)
+        _vk = _np.array(_rows) >= 0
+        _arr[_vk] = _sd["probs"][_np.array(_rows)[_vk]]
+        args._spec_teacher = torch.from_numpy(_arr)
+        args._spec_valid = torch.from_numpy(_arr.sum(1) > 0)
+        print(f"[SPEC-TEACHER] loaded {_spec_path} matched={int(_vk.sum())}/{len(_rows)}")
     print(f"[TARGET-MASK] image-derived unlabeled scene: {len(target_coordinates)}")
     neighbor_ids = build_neighbor_ids(
         target_coordinates,
@@ -1338,6 +1350,15 @@ def run_epoch(
                 with autocast_context(device, args.amp):
                     teacher_target = teacher(target_x)
                 teacher_probability = reliable_output_probability(teacher_target)
+                if getattr(args, "_spec_teacher", None) is not None:
+                    _g = float(os.environ.get("SPEC_TEACHER_GAMMA", "0.2"))
+                    _ids_cpu = target_ids.detach().cpu()
+                    _st = args._spec_teacher[_ids_cpu].to(teacher_probability.device).float()
+                    _ok = args._spec_valid[_ids_cpu].to(teacher_probability.device)
+                    _st = _st * _ok[:, None].float()
+                    teacher_probability = ((1.0 - _g) * teacher_probability + _g * _st)
+                    teacher_probability = teacher_probability / teacher_probability.sum(
+                        dim=1, keepdim=True).clamp_min(1e-8)
                 if args.use_prototype_veto or args.use_target_prototypes:
                     teacher_probability = memory.refine_probabilities(
                         teacher_probability, teacher_target.features
@@ -2134,7 +2155,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         feature_dim=args.projection_dim,
         neighbor_ids=loaders["neighbor_ids"],
         device=device,
-        probability_momentum=0.92,
+        probability_momentum=float(os.environ.get("PROB_MOMENTUM", "0.92")),
         feature_momentum=0.94,
         target_prior_momentum=0.985,
         num_subprototypes=args.cempa_num_subprototypes,
