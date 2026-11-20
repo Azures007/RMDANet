@@ -39,4 +39,17 @@ Paper-facing module list: docs/EFFECTIVE_MODULES.md
     prototype_align_flag) are no-ops and are recorded in run_config.json as
     'noop_switches_requested'; independent prototype-alignment loss does not exist.
 
-Release identity: branch feat/loss-families, commit 357425c, git describe pavia_best_88.79-25-g357425c.
+Release identity: branch feat/loss-families; exact commit recorded in
+PACKAGE_INFO.txt inside this archive (generated at packaging time).
+
+v8.5-clean (2026-11-21): post-review experimental code removed
+  - BDTA (boundary topology loss) removed: no gain (87.24-87.49 base / 88.41-88.53 with heads)
+  - C1 heterogeneity RCGP gate removed: 86.84 (base 87.32)
+  - Remaining experimental hooks are env-gated and default OFF:
+      CONTINUOUS_TARGET (A1 continuous target traversal; 86.18 measured)
+      PRAT_BRIDGE      (B1 PRAT prototype bridge; 87.01 measured)
+  - Default objective unchanged: 11 loss terms + adaptive Gaussian smoothing.
+  - Pavia best unchanged: 3-seed 88.79 (88.73/88.95/88.70) with MS(3/5/7)->S2
+    spectral-head sequential fusion; seed1237 88.72-88.73.
+  - Review-response matrix: docs/REVIEW_RESPONSE_MATRIX.md
+

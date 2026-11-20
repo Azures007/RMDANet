@@ -171,3 +171,10 @@
 | `WEAK_GF` | `—` | scripts/final_eval_locked.py | ✘ |
 | `WEAK_GF_FACTOR` | `0.5` | scripts/final_eval_locked.py | ✘ |
 | `WEAK_GF_IDS` | `2,3,5` | scripts/final_eval_locked.py | ✘ |
+
+## Experimental env hooks (default OFF, not adopted)
+
+| 变量 | 默认 | 位置 | 说明 / 实测 |
+|---|---|---|---|
+| `CONTINUOUS_TARGET` | `0` | core/trainer.py | 目标 loader 跨 epoch 持久迭代（连续遍历）。Pavia seed1237: 86.18（基线 87.32）→ 不采用 |
+| `PRAT_BRIDGE` | `0` | core/trainer.py | CCA 原型 = 0.5·μ_source + 0.5·μ_styled。Pavia seed1237: 87.01（基线 87.32）→ 不采用 |
