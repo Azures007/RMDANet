@@ -5,7 +5,7 @@ import sys
 import numpy as np
 import torch
 import torch.nn.functional as F
-from scipy.ndimage import gaussian_filter, uniform_filter
+from scipy.ndimage import uniform_filter
 
 sys.path.insert(0, "/root/autodl-tmp/v7clean")
 sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")

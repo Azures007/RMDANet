@@ -2,7 +2,6 @@
 
 Run: cd /root/autodl-tmp/v7clean && python scripts/pavia_six_ext.py
 """
-import argparse
 import json
 import sys
 

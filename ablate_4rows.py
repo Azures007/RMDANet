@@ -12,7 +12,6 @@ Presets (--row).  ``full`` must equal the released final configuration:
 Arbitrary combination (--tag NAME --prat 0/1 --pool guided/gap
                         --fusion reliable/bidirectional/off --rtml 0/1)
 """
-import argparse
 import os
 import sys
 from pathlib import Path

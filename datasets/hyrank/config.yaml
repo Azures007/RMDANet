@@ -64,7 +64,6 @@ uda:
   lambda_lmmd: 0.3
   prototype_weight: 0.06
   prototype_confidence: 0.95
-  prototype_temperature: 0.08
   include_target_scale_mi: true
   strict_class_balance_strength: 0.0
   use_early_target_adaptation: true

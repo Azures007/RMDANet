@@ -5,7 +5,6 @@ sys.path.insert(0, "/root/autodl-tmp/v7clean/core")
 import argparse
 import numpy as np
 import torch
-import torch.nn.functional as F
 from scipy.ndimage import gaussian_filter
 import torch.utils.data as data
 from model import DualReliabilityEncoder

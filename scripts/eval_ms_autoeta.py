@@ -18,7 +18,6 @@ from scipy.ndimage import gaussian_filter, uniform_filter
 sys.path.insert(0, "/root/autodl-tmp/v7clean")
 sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
 import pavia_six_methods as ps  # noqa: E402
-import pavia_multiview_mlp as mv  # noqa: E402
 from data import (PatchDataset, budgeted_source_split, coordinates_from_mask,
                   load_target_ground_truth_only)  # noqa: E402
 import torch.utils.data as data  # noqa: E402

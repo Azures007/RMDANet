@@ -220,7 +220,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--prototype_weight", type=float, default=0.05)
     parser.add_argument("--prototype_confidence", type=float, default=0.95)
-    parser.add_argument("--prototype_temperature", type=float, default=0.08)
 
     parser.add_argument("--prat_style_max", type=float, default=0.64)
     parser.add_argument("--prat_warm_epochs", type=int, default=55)

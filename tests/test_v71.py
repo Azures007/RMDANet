@@ -4,11 +4,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
 import numpy as np
 import torch
-import pytest
 from data import budgeted_source_split
 from v71_controls import (reliability_lmmd, maturity_snapshot,
                           independent_spectral_view, js_agreement)
-from model import DualReliabilityEncoder
 
 
 def test_exact_source_budget_train_and_val_only():

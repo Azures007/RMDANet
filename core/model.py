@@ -724,9 +724,6 @@ class DualReliabilityEncoder(nn.Module):
                 math.log(init_gate / (1.0 - init_gate)),
             )
 
-    def classify_features(self, features: torch.Tensor) -> torch.Tensor:
-        return self.classifier(features)
-
     def forward(self, x: torch.Tensor) -> ModelOutput:
         if x.ndim != 4:
             raise ValueError("Expected input shape [batch, bands, height, width].")

@@ -61,7 +61,6 @@ uda:
   prototype_align_flag: true
   prototype_weight: 0.03
   prototype_confidence: 0.95
-  prototype_temperature: 0.08
   include_target_scale_mi: true
   strict_class_balance_strength: 1.0
   use_early_target_adaptation: true

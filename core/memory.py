@@ -727,7 +727,6 @@ class ReliabilityPrototypeMemory:
         if self.cleanlab_disabled:
             return
         try:
-            import numpy as np
             import cleanlab
         except ImportError:
             print("[cleanlab] not installed, skipping")
@@ -990,52 +989,6 @@ class ReliabilityPrototypeMemory:
         weights = weights * uncertainty_weight
 
         return torch.sum(per_sample * weights) / weights.sum().clamp_min(1e-6)
-
-    def prototype_align_flagment_loss(
-        self,
-        student_features: torch.Tensor,
-        batch: ReliabilityBatch,
-        min_confidence: float = 0.95,
-        temperature: float = 0.08,
-    ) -> torch.Tensor:
-        """Pavia-only source-class prototype alignment for high-confidence pseudo labels.
-
-        This deliberately does not alter the existing prototype/CEMPA path. It uses only
-        source prototypes and target samples that already passed the cross-epoch reliability
-        selection, plus a confidence floor, so the new loss cannot create pseudo labels by itself.
-        """
-        selected = batch.stable_mask & batch.confidence.ge(float(min_confidence))
-        if int(selected.sum().item()) < 2 or not self.source_valid.any():
-            return student_features.new_tensor(0.0)
-
-        features = F.normalize(student_features[selected].float(), dim=1)
-        labels = batch.labels[selected]
-        weights = batch.reliability[selected].detach().clamp_min(1e-5)
-        source = F.normalize(self.source_prototypes.float(), dim=1)
-        valid_source = self.source_valid
-
-        terms: list[torch.Tensor] = []
-        for feature, label, weight in zip(features, labels, weights):
-            class_id = int(label.item())
-            if not bool(valid_source[class_id].item()):
-                continue
-            similarities = source @ feature
-            positive = similarities[class_id]
-            negative_mask = valid_source.clone()
-            negative_mask[class_id] = False
-            if bool(negative_mask.any().item()):
-                negatives = similarities[negative_mask]
-                temperature_value = max(float(temperature), 1e-4)
-                logits = torch.cat([positive.reshape(1), negatives]) / temperature_value
-                target = torch.zeros(1, dtype=torch.long, device=feature.device)
-                loss = F.cross_entropy(logits.reshape(1, -1), target)
-            else:
-                loss = 1.0 - positive
-            terms.append(loss * weight)
-
-        if not terms:
-            return student_features.new_tensor(0.0)
-        return torch.stack(terms).sum() / weights.sum().clamp_min(1e-6)
 
     def unsupervised_diagnostics(self) -> dict[str, float]:
         valid = self.valid
