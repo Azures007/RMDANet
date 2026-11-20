@@ -124,7 +124,6 @@ pad = Wn // 2
 
 def cabte_features(img, cs):
     """Center-anchored SAM/distance weighted 5x5 neighbourhood spectra."""
-    B = img.shape[-1]
     padded = np.pad(img, ((pad, pad), (pad, pad), (0, 0)), mode="symmetric")
     center = img[cs[:, 0], cs[:, 1]].astype(np.float32)
     cn = l2n(center.astype(np.float64))
