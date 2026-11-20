@@ -59,7 +59,7 @@ conf | margin | time | drift | view | guard | proto | spatial
 | 3 | time | \(R^{time}=\sqrt{\min(Age/7,1)\cdot\min(Streak/6,1)}\) | `use_time_score` |
 | 4 | drift | \(R^{drift}=\exp(-d_i/0.14)\) | `use_feature_score` |
 | 5 | view | \(R^{view}=0.10+0.90A_i\)（教师/学生/强增强一致） | `use_view_score` |
-| 6 | guard | \(R^{guard}=0.20+0.80A^{guard}\)（独立语义守卫一致） | `use_guard` |
+| 6 | guard | \(R^{guard}=0.20+0.80A^{guard}\)（独立语义守卫一致） | `use_guard`（开关已废弃：分量恒开） |
 | 7 | proto | 源类原型证据（余弦相似度+一致性） | `use_prototype_veto` |
 | 8 | spatial | 空间邻域一致性（Support≥3 才生效，否则 1） | `use_spatial` |
 
@@ -639,7 +639,7 @@ AA/Kappa（current）：1237 = 62.64/0.5091；1239 = 60.83/0.5122。
 | L_cons 子项 | 5 → 3（Style Pair 复合损失、Scale MI、教师 soft） |
 | 合计加权子项 | 14 → **11** |
 | 论文口径 | 仍为 **4 个损失函数** |
-| 保留 | `memory.prototype_align_flagment_loss`、`core/hard_contrastive.py` 作为独立消融模块，不进入主训练 |
+| 已移除 | `memory.prototype_align_flagment_loss`、`core/hard_contrastive.py` 在 v8.4 清理中删除（全仓库无引用） |
 | 版本 | v7.3-slim11；回滚点 tag `v7.2-advisor`（14 项版本） |
 
 **3 数据集 × 3 seed 准确率验证进行中，结果见 10.19（待补）。**

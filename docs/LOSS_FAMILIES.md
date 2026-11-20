@@ -55,8 +55,8 @@ L = L_sup + λ1·L_align + λ2·L_cons + λ3·L_self
 |---|---|---|---|
 | Center Pair（外部项） | λ≈0.012 | 与 Style Pair 内部中心项重复 | 中心一致性仍由 Style Pair 内部项保留 |
 | Scale Pair（外部项） | λ≈0.020 | 与 Style Pair 内部尺度项重复 | 尺度一致性仍由 Style Pair 内部项保留 |
-| Prototype Alignment | λ_proto≈0.03 | 与 CCC / Pseudo CE / Source Metric 功能重合 | `memory.prototype_align_flagment_loss` 保留为独立消融模块，不进入主训练 |
-| Hard Contrastive | 默认 0 | 2 seed 无稳定收益 | `core/hard_contrastive.py` 保留为实验模块，不进入主训练 |
+| Prototype Alignment | λ_proto≈0.03 | 与 CCC / Pseudo CE / Source Metric 功能重合 | `memory.prototype_align_flagment_loss` 已于 v8.4 清理中删除（无代码引用） |
+| Hard Contrastive | 默认 0 | 2 seed 无稳定收益 | `core/hard_contrastive.py` 已于 v8.4 清理中删除（无代码引用） |
 
 > 注：前期实验显示删除这些项会在 Pavia/HyRANK 上掉点（见 `RELIABILITY_ABLATION_RESULTS.md` 10.16/10.17），本版按审阅意见"先不考虑准确率"执行精简；准确率对比见 v7.3 结果（10.19）。
 
