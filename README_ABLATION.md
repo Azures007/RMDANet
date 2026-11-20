@@ -92,7 +92,7 @@ python -u scripts/final_eval_locked.py --checkpoint "$RUN/selected_model.pt" \
 | `--abl-pool guided/gap` | **RCGP 开关**（DRSE 空间分支子模块） |
 | `--abl-fusion reliable/off/bidirectional` | **RSF 开关**（DRSE 融合子模块；默认 off；bidirectional = 双向可靠性融合） |
 | `--abl-rtml 0/1` | RTML 开关 |
-| `--abl-guard / --abl-spatial / --abl-proto / --abl-confusion / --abl-history 0/1` | RTML 子组件的细粒度开关（仅 rtml=1 时生效） |
+| `--abl-proto / --abl-history 0/1`（`--abl-guard/--abl-spatial/--abl-confusion` 已于 v8.4 移除：对应机制不存在） | RTML 子组件的细粒度开关（仅 rtml=1 时生效） |
 | `--tag NAME` | 自定义运行名（与上面 `--abl-*` 配合使用） |
 
 ### 补跑"真正关闭 DRSE"的一行
