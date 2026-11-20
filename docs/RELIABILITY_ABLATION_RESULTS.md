@@ -36,7 +36,7 @@ conf | margin | time | drift | view | guard | proto | spatial
 |---|---|---|---|---|
 | Pavia | PaviaU→PaviaC | 7 | 180/类 | α(DRSE_ALPHA_LOGIT) = −4.0 |
 | Houston | Houston13→Houston18 | 7 | 180/类 | α = −4.0 |
-| HyRANK | Dioni→Loukia | 12 | 实际可用 2130 | α = −3.5；`--abl-history 0`；`fusion_delta -1.0, fusion_w_max 0.40, fusion_w_min 0.10, fusion_tau_a 0.40` |
+| HyRANK | Dioni→Loukia | 12 | 实际可用 2130 | α = −3.5；`pseudo_mode: current`（config 声明，`--abl-history 0`）；融合用 v8.3 默认（delta −0.2, w_max 0.90, tau_a 0.20）；旧保守参数（delta −1.0/w_max 0.40）实测 −3.9 OA，已弃用 |
 | YRD | yrd_nc12→yrd_nc13 | 7（270 波段） | 实际可用 1155（≈165/类） | α = −4.0；`config.yaml` 沿用 Houston/Pavia 协议 |
 
 通用协议：patch 7、batch 128、50 epochs × 40 steps、AdamW+cosine、AMP、无源域验证、最终 epoch 评估；目标域 GT 只在最终 locked eval 中打开。
