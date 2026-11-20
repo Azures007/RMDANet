@@ -476,7 +476,10 @@ class SpectralReliabilityFusion(nn.Module):
         base = torch.sigmoid(
             self.fusion_alpha * (r_s - r_c) / self.fusion_t_w + delta
         )
-        w_s = (0.5 + agreement * (base - 0.5)).clamp(self.fusion_w_min, self.fusion_w_max)
+        if os.environ.get("FUSION_NO_AVG_FALLBACK", "0").strip() == "1":
+            w_s = base.clamp(self.fusion_w_min, self.fusion_w_max)
+        else:
+            w_s = (0.5 + agreement * (base - 0.5)).clamp(self.fusion_w_min, self.fusion_w_max)
 
         weight = w_s[:, None].expand_as(context_features)
         fused = F.normalize((1.0 - weight) * context_features + weight * spectral_features, dim=1)
