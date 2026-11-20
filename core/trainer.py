@@ -469,6 +469,19 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     if bool(getattr(args, "disable_prat_flag", False)):
         args.use_prat = False
 
+    # Historical switches that never wired into the objective must not be
+    # recorded as active: remember what was requested, then neutralise them so
+    # run_config.json and the paper stay consistent with the real loss.
+    _requested_noop = {
+        key: bool(getattr(args, key, False))
+        for key in ("use_guard", "use_confusion_loss", "use_time_score",
+                    "use_feature_score", "use_spatial_reliability")
+    }
+    args.requested_noop_switches = {k: v for k, v in _requested_noop.items() if v}
+    for key in ("use_guard", "use_confusion_loss", "use_time_score",
+                "use_feature_score", "use_spatial_reliability"):
+        setattr(args, key, False)
+
     return args
 
 
@@ -1929,10 +1942,11 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         "loss_lambdas": {key: float(getattr(args, key, 0.0)) for key in lambda_keys},
         "switches": {
             key: bool(getattr(args, key, False))
-            for key in ("use_guard", "use_confusion_loss", "use_time_score",
-                        "use_feature_score", "use_spatial_reliability",
-                        "use_ema_teacher", "use_prat")
+            for key in ("use_ema_teacher", "use_prat")
         },
+        "noop_switches_requested": dict(
+            getattr(args, "requested_noop_switches", {})
+        ),
         "env": {
             key: os.environ.get(key, "")
             for key in ("BACKBONE_VARIANT", "R1_LOSS",
@@ -1950,6 +1964,18 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
 
 # Flags that were once wired to the objective but are now no-ops.  Kept in the
 # CLI for backward compatibility; the audit below makes this explicit.
+_NOOP_SWITCH_ANNOUNCED: set[str] = set()
+
+
+def announce_noop_switches(args: argparse.Namespace) -> None:
+    """Print one explicit deprecation line per historical no-op switch that was requested."""
+    requested = dict(getattr(args, "requested_noop_switches", {}))
+    for flag, reason in _NOOP_SWITCH_REASONS.items():
+        if (bool(getattr(args, flag, False)) or bool(requested.get(flag, False))) and flag not in _NOOP_SWITCH_ANNOUNCED:
+            _NOOP_SWITCH_ANNOUNCED.add(flag)
+            print(f"[deprecated] {flag}=True is IGNORED: {reason}")
+
+
 _NOOP_SWITCH_REASONS = {
     "use_guard": "guard_model is created but never used inside run_epoch()",
     "use_confusion_loss": "no confusion-loss term exists in the total objective",
@@ -1962,6 +1988,7 @@ _NOOP_SWITCH_REASONS = {
 def audit_runtime_config(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
     """Write run_config.json and warn about no-op switches (Stage-0 audit)."""
     snapshot = effective_config_snapshot(args)
+    announce_noop_switches(args)
     warnings = [
         f"{flag} is set but has no effect: {reason}"
         for flag, reason in _NOOP_SWITCH_REASONS.items()
