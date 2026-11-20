@@ -1369,6 +1369,11 @@ def run_epoch(
                 with autocast_context(device, args.amp):
                     teacher_target = teacher(target_x)
                 teacher_probability = reliable_output_probability(teacher_target)
+                _pt = float(os.environ.get("PSEUDO_TEMP", "0") or 0)
+                if _pt > 0.0:
+                    teacher_probability = teacher_probability.clamp_min(1e-8) ** (1.0 / _pt)
+                    teacher_probability = teacher_probability / teacher_probability.sum(
+                        dim=1, keepdim=True).clamp_min(1e-8)
                 if getattr(args, "_spec_teacher", None) is not None:
                     _g = float(os.environ.get("SPEC_TEACHER_GAMMA", "0.2"))
                     _ids_cpu = target_ids.detach().cpu()
@@ -2136,6 +2141,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError("v7.1 requires locked independent final evaluation")
     if not 0.0 < float(args.source_budget_train_fraction) <= 1.0:
         raise ValueError("source_budget_train_fraction must be in (0, 1]")
+    _epoch_override = os.environ.get("EPOCHS_OVERRIDE", "").strip()
+    if _epoch_override:
+        args.epochs = int(_epoch_override)
+        print(f"[exp] epochs override -> {args.epochs}")
     set_seed(args.seed, args.deterministic)
     _zero_align = [k for k in ("lambda_cca", "lambda_coral", "lambda_lmmd")
                    if float(getattr(args, k, 0.0)) <= 0.0]
@@ -2455,7 +2464,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         selected_state = copy.deepcopy(candidates[0]["state"])
     student.load_state_dict(selected_state, strict=True)
     teacher.load_state_dict(selected_state, strict=True)
-    if bool(getattr(args, "online_slic", False)):
+    if bool(getattr(args, "online_slic", False)) or os.environ.get("ONLINE_SLIC", "0").strip() == "1":
         try:
             _run_online_slic_finetune(student, args, device,
                                       loaders["source_loader"].dataset, loaders["target_loader"].dataset)

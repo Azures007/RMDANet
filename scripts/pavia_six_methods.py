@@ -76,13 +76,21 @@ def build(ck):
 
 
 def infer_logits(m, img, coords, ps, bs=512):
+    tta = os.environ.get("TTA_FLIP", "0").strip() == "1"
     ld = data.DataLoader(PatchDataset(img, coords, patch_size=ps, labels=None, augment=False),
                          batch_size=bs, shuffle=False)
     out = []
     with torch.no_grad():
         for x in ld:
             xb = x[0] if isinstance(x, (list, tuple)) else x
-            out.append(m(xb.to(DEV)).logits.float().cpu())
+            xb = xb.to(DEV)
+            logits = m(xb).logits.float()
+            if tta:
+                logits = logits + m(torch.flip(xb, dims=(-1,))).logits.float()
+                logits = logits + m(torch.flip(xb, dims=(-2,))).logits.float()
+                logits = logits + m(torch.flip(xb, dims=(-2, -1))).logits.float()
+                logits = logits / 4.0
+            out.append(logits.cpu())
     return torch.cat(out)
 
 
