@@ -500,9 +500,10 @@ def main():
                         bias[left] += 0.5 * shift
                         bias[right] -= 0.5 * shift
                     logp_final = logp + bias[None, :]
-            prediction = logp_final.argmax(axis=1)
+            prediction = logp_final.argmax(axis=1)[labeled_mask]
         else:
             prediction=adjusted.argmax(axis=1)[labeled_mask]
+        assert len(labels_np) == len(prediction), (len(labels_np), len(prediction))
         confusion=np.zeros((t.num_classes,t.num_classes),dtype=np.int64)
         for truth,pred in zip(labels_np,prediction):confusion[truth,pred]+=1
         metrics=metrics_from_confusion(confusion)

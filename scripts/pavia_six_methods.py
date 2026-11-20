@@ -85,6 +85,8 @@ def gaussian_map(prob, coords, H, W, sigma=3.0):
     pm[coords[:, 0], coords[:, 1]] = prob.astype(np.float32)
     for c in range(C):
         pm[:, :, c] = gaussian_filter(pm[:, :, c], sigma=sigma, mode="nearest")
+    _sum = pm.sum(axis=2, keepdims=True)
+    pm = pm / np.clip(_sum, 1e-8, None)
     return pm
 
 

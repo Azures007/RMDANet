@@ -47,6 +47,9 @@ ap.add_argument("--out", required=True)
 a = ap.parse_args()
 
 ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
+_t_seed = getattr(argparse.Namespace(**ck["args"]) if isinstance(ck["args"], dict) else ck["args"], "seed", None)
+if _t_seed is not None:
+    assert int(_t_seed) == int(a.seed), f"checkpoint seed {_t_seed} != requested {a.seed}"
 m, aligned, t, src = ps.build(ck)
 C = int(t.num_classes)
 valid = np.linalg.norm(aligned, axis=-1) > 0
