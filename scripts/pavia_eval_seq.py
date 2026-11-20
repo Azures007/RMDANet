@@ -53,6 +53,11 @@ if _t_seed is not None:
     assert int(_t_seed) == int(a.seed), f"checkpoint seed {_t_seed} != requested {a.seed}"
 m, aligned, t, src = ps.build(ck)
 _ck_spc = getattr(t, "source_samples_per_class", None)
+_ck_frac = getattr(t, "source_budget_train_fraction", None)
+if _ck_frac is not None and abs(float(_ck_frac) - 1.0) > 1e-9:
+    raise SystemExit(
+        f"checkpoint used source_budget_train_fraction={_ck_frac}; the spectral head "
+        "recipe assumes all budget labels are used for training (1.0)")
 if _ck_spc is not None:
     assert int(_ck_spc) == int(a.spc), (
         f"checkpoint trained with {_ck_spc} labels/class but --spc={a.spc}; "

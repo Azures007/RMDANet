@@ -2111,6 +2111,12 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if not 0.0 < float(args.source_budget_train_fraction) <= 1.0:
         raise ValueError("source_budget_train_fraction must be in (0, 1]")
     set_seed(args.seed, args.deterministic)
+    _zero_align = [k for k in ("lambda_cca", "lambda_coral", "lambda_lmmd")
+                   if float(getattr(args, k, 0.0)) <= 0.0]
+    if _zero_align:
+        print("[config][WARN] alignment losses disabled (weight<=0): "
+              + ", ".join(_zero_align)
+              + " -- datasets/*/config.yaml should set 0.5/0.3/0.3 for the reported setup")
     if not torch.cuda.is_available() and args.gpu >= 0:
         device = torch.device("cpu")
     else:

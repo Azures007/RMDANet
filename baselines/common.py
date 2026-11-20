@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,7 +29,10 @@ import data as hsidata  # noqa: E402
 import trainer as base_trainer  # noqa: E402
 
 DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK"}
-PAVIA_DATA = "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets"
+PAVIA_DATA = os.environ.get(
+    "PAVIA_DATA_ROOT",
+    "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets",
+)
 
 
 # --------------------------------------------------------------------------- #

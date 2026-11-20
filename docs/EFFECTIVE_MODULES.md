@@ -19,6 +19,10 @@
 | L_cons | EMA teacher 软一致性 | 0.12 | 同上（`teacher_soft`） |
 | L_self | 目标伪标签 CE（可靠性加权） | 0.38 | 同上（`pseudo_ce`） |
 
+> 权重来源说明：11 项损失的实际权重由 `datasets/*/config.yaml` 提供；parser 中
+> `lambda_cca/lambda_coral/lambda_lmmd` 默认 0，三个正式数据集 config 均显式设为 0.5/0.3/0.3，
+> 训练启动时若发现权重为 0 会打印 `[config][WARN] alignment losses disabled`。
+
 ## 2. 网络结构（代码实际存在并生效）
 
 | 组件 | 说明 |
