@@ -16,11 +16,6 @@ class ReliabilityBatch:
     margin: torch.Tensor
     reliability: torch.Tensor
     stable_mask: torch.Tensor
-    agreement: torch.Tensor
-    feature_drift: torch.Tensor
-    spatial_probabilities: torch.Tensor
-    spatial_score: torch.Tensor
-    spatial_support: torch.Tensor
 
 
 class ReliabilityPrototypeMemory:
@@ -331,9 +326,7 @@ class ReliabilityPrototypeMemory:
     @torch.no_grad()
     def empty_batch(
         self,
-        sample_ids: torch.Tensor,
         probabilities: torch.Tensor,
-        features: torch.Tensor,
     ) -> ReliabilityBatch:
         probabilities = probabilities.detach().float().clamp_min(1e-8)
         top = torch.topk(probabilities, k=min(2, self.num_classes), dim=1)
@@ -348,11 +341,6 @@ class ReliabilityPrototypeMemory:
             margin=margin,
             reliability=zeros,
             stable_mask=false,
-            agreement=false,
-            feature_drift=zeros,
-            spatial_probabilities=probabilities,
-            spatial_score=zeros,
-            spatial_support=zeros,
         )
 
     @torch.no_grad()
@@ -361,7 +349,6 @@ class ReliabilityPrototypeMemory:
         sample_ids: torch.Tensor,
         teacher_probabilities: torch.Tensor,
         student_probabilities: torch.Tensor,
-        teacher_features: torch.Tensor,
         strong_probabilities: torch.Tensor | None = None,
     ) -> ReliabilityBatch:
         """Mean-teacher pseudo labels without cross-epoch memory or prototypes."""
@@ -393,18 +380,12 @@ class ReliabilityPrototypeMemory:
         if self.pseudo_min_per_class > 0:
             stable = self._min_class_quota_mask(
                 labels, reliability, confidence, margin, thresholds, stable, sample_ids)
-        zeros = confidence.new_zeros(confidence.shape)
         return ReliabilityBatch(
             labels=labels,
             confidence=confidence,
             margin=margin,
             reliability=reliability,
             stable_mask=stable,
-            agreement=agreement,
-            feature_drift=zeros,
-            spatial_probabilities=aligned,
-            spatial_score=zeros,
-            spatial_support=zeros,
         )
 
     def class_thresholds(self) -> torch.Tensor:
@@ -560,11 +541,6 @@ class ReliabilityPrototypeMemory:
         was_valid = self.valid[sample_ids]
         old_features = self.feature_memory[sample_ids].clone()
         old_probabilities = self.prob_memory[sample_ids].clone()
-        feature_drift = torch.where(
-            was_valid,
-            1.0 - torch.sum(old_features * teacher_features, dim=1).clamp(-1.0, 1.0),
-            torch.full((sample_ids.numel(),), 0.20, device=self.device),
-        )
 
         if os.environ.get("ADAPTIVE_MEMORY", "0").strip() == "1":
             # Proposal 3: time-gap and prediction-drift adaptive memory momentum.
@@ -694,11 +670,6 @@ class ReliabilityPrototypeMemory:
             margin=margin,
             reliability=reliability,
             stable_mask=stable,
-            agreement=agreement,
-            feature_drift=feature_drift,
-            spatial_probabilities=spatial_probabilities,
-            spatial_score=spatial_score,
-            spatial_support=spatial_support,
         )
 
     @torch.no_grad()

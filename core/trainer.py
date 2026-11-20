@@ -522,7 +522,7 @@ def autocast_context(device: torch.device, enabled: bool):
     return torch.autocast(device_type=device.type, dtype=torch.float16, enabled=device.type == "cuda")
 
 
-def _run_online_slic_finetune(model, teacher, args, device, source_dataset, target_dataset):
+def _run_online_slic_finetune(model, args, device, source_dataset, target_dataset):
     """In-process SLIC pseudo-label refinement + short fine-tune (no checkpoint IO)."""
     import numpy as np
     from data import PatchDataset
@@ -1239,7 +1239,6 @@ def run_epoch(
     args: argparse.Namespace,
     student: DualReliabilityEncoder,
     teacher: DualReliabilityEncoder,
-    guard_model: DualReliabilityEncoder | None,
     prat: PhaseReliabilityResidualAmplitudeTransfer,
     memory: ReliabilityPrototypeMemory,
     source_loader: data.DataLoader,
@@ -1443,7 +1442,6 @@ def run_epoch(
                         target_ids,
                         teacher_probability,
                         target_probability,
-                        teacher_target.features,
                         strong_probability,
                     )
                 else:
@@ -1563,11 +1561,7 @@ def run_epoch(
                         memory.pseudo_min_per_class = old_quota
             else:
                 fallback_probability = F.softmax(source_output.logits.detach().float(), dim=1)
-                reliability_batch = memory.empty_batch(
-                    target_ids[: fallback_probability.size(0)],
-                    fallback_probability,
-                    source_output.features.detach(),
-                )
+                reliability_batch = memory.empty_batch(fallback_probability)
 
         # Stage 2: target-domain credibility (no target GT), used as a soft
         # weight for CORAL / LMMD / CCA.  Warm-up keeps w == 1 early on.
@@ -2142,7 +2136,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     ).to(device)
     teacher = copy.deepcopy(student).to(device)
     teacher.eval()
-    guard_model: DualReliabilityEncoder | None = None
     for parameter in teacher.parameters():
         parameter.requires_grad_(False)
 
@@ -2242,12 +2235,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             and hasattr(memory, "refresh_clean_mask")
         ):
             memory.refresh_clean_mask()
-        if args.use_guard and epoch == args.anchor_freeze_epoch:
-            guard_model = copy.deepcopy(teacher).to(device)
-            guard_model.eval()
-            for parameter in guard_model.parameters():
-                parameter.requires_grad_(False)
-            print(f"Frozen the independent semantic guard at epoch {epoch}.")
         if os.environ.get("EMA_SCHEDULE", "1").strip() == "1":
             args.ema_decay = min(0.999, 0.99 + 0.009 * (epoch / max(1, args.epochs)))
         metrics = run_epoch(
@@ -2257,7 +2244,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             args=args,
             student=student,
             teacher=teacher,
-            guard_model=guard_model,
             prat=prat,
             memory=memory,
             source_loader=loaders["source_loader"],
@@ -2402,7 +2388,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     teacher.load_state_dict(selected_state, strict=True)
     if bool(getattr(args, "online_slic", False)):
         try:
-            _run_online_slic_finetune(student, teacher, args, device,
+            _run_online_slic_finetune(student, args, device,
                                       loaders["source_loader"].dataset, loaders["target_loader"].dataset)
             teacher.load_state_dict(student.state_dict(), strict=True)
         except Exception as exc:
@@ -2430,7 +2416,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 args=args,
                 student=student,
                 teacher=teacher,
-                guard_model=guard_model,
                 prat=prat,
                 memory=memory,
                 source_loader=loaders["source_loader"],

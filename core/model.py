@@ -542,7 +542,6 @@ class ModelOutput:
     features: torch.Tensor
     scale_weights: torch.Tensor
     center_weights: torch.Tensor
-    attention_map: torch.Tensor
     context_logits: torch.Tensor
     spectral_logits: torch.Tensor
     spectral_reliability: torch.Tensor
@@ -552,7 +551,7 @@ class ModelOutput:
 class HybridSpectral3DBranch(nn.Module):
     """HybridSN-style 3D spectral-spatial branch (TAPDA backbone idea)."""
 
-    def __init__(self, bands: int, projection_dim: int, patch_size: int) -> None:
+    def __init__(self, bands: int, projection_dim: int) -> None:
         super().__init__()
         self.conv1 = nn.Conv3d(1, 24, kernel_size=(7, 1, 1), stride=(2, 1, 1), bias=True)
         self.bn1 = nn.BatchNorm3d(24)
@@ -680,7 +679,7 @@ class DualReliabilityEncoder(nn.Module):
             self.ctx_w = float(os.environ.get("CTX_W", "1.0"))
         self.use_sp3d = os.environ.get("SP3D", "0").strip() == "1"
         if self.use_sp3d:
-            self.sp3d = HybridSpectral3DBranch(self.bands, self.projection_dim, 7)
+            self.sp3d = HybridSpectral3DBranch(self.bands, self.projection_dim)
             self.sp3d_w = float(os.environ.get("SP3D_W", "1.0"))
         if os.environ.get("DHS_HEAD", "0").strip() == "1":
             self.aux_classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
@@ -736,7 +735,7 @@ class DualReliabilityEncoder(nn.Module):
         spatial = features3d.mean(dim=2)
         spatial = self.semantic2d(spatial)
         spatial, scale_weights = self.micro_aspp(spatial)
-        pooled, center_weights, attention_map = self.pool(spatial)
+        pooled, center_weights, _attention_map = self.pool(spatial)
         context_features = F.normalize(self.projection(pooled), dim=1)
         context_logits = self.classifier(context_features)
         if self.spectral_encoder is not None:
@@ -773,7 +772,6 @@ class DualReliabilityEncoder(nn.Module):
             features=features,
             scale_weights=scale_weights,
             center_weights=center_weights,
-            attention_map=attention_map,
             context_logits=context_logits,
             spectral_logits=spectral_logits,
             spectral_reliability=spectral_reliability,

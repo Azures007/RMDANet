@@ -12,15 +12,6 @@ from torch.utils.data import Dataset
 import scipy.io as sio
 
 
-HOUSTON_CLASS_NAMES = [
-    "grass healthy",
-    "grass stressed",
-    "trees",
-    "water",
-    "residential buildings",
-    "non-residential buildings",
-    "road",
-]
 
 
 _SPECTRAL_PCA_MEAN = None
@@ -136,12 +127,12 @@ def train_target_autoencoder(image: np.ndarray, latent: int = 32, samples: int =
     with torch.no_grad():
         w1 = encoder.weight.detach().cpu().numpy().astype(np.float32)
         b1 = encoder.bias.detach().cpu().numpy().astype(np.float32)
-    set_pretrained_encoder(w1, b1, mean.astype(np.float32), std.astype(np.float32))
+    set_pretrained_encoder(w1, b1)
     print(f"[pretrain-fe] target spectral autoencoder: {w1.shape[0]}-d latent")
     return w1.shape[0]
 
 
-def set_pretrained_encoder(w1, b1, mean=None, std=None) -> None:
+def set_pretrained_encoder(w1, b1) -> None:
     global _AE_W1, _AE_B1, _AE_LATENT
     _AE_W1 = np.asarray(w1, dtype=np.float32)
     _AE_B1 = np.asarray(b1, dtype=np.float32)

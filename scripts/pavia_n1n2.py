@@ -33,7 +33,7 @@ def mean_spectra(img, coords, W, size):
     return l2n(flat)
 
 
-def edge_aware_spectra(img, coords, W, pca_dim=10, tau=0.30):
+def edge_aware_spectra(img, coords, pca_dim=10, tau=0.30):
     H, Wd = img.shape[:2]
     flat_all = img.reshape(-1, img.shape[-1]).astype(np.float32)
     fn_all = l2n(flat_all)
@@ -91,8 +91,8 @@ def main():
             t_feat = mean_spectra(aligned, coords, W, size)
             post[f"ms{size}"] = mv.train_mlp_multi(s_feat, sl, t_feat, C)
 
-        src_ea = edge_aware_spectra(src.image, sc, src.image.shape[1])
-        tgt_ea = edge_aware_spectra(aligned, coords, W)
+        src_ea = edge_aware_spectra(src.image, sc)
+        tgt_ea = edge_aware_spectra(aligned, coords)
         post["edge"] = mv.train_mlp_multi(src_ea, sl, tgt_ea, C)
 
         def add(name, p):
