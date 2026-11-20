@@ -1,5 +1,9 @@
 import os
-"""Pavia SpectralMLP eta sweep (pre-registered 0.2/0.3/0.4), 2 seeds."""
+"""Pavia spectral-head ensemble: SpectralMLP + SpectralAttn + MAE(LR), fused with base.
+
+Eta is pre-registered: 0.1 / 0.2 / 0.3 (no GT-driven selection; report all).
+Run: cd /root/autodl-tmp/v7clean && python scripts/pavia_spec_ensemble.py
+"""
 import json
 import sys
 
@@ -7,15 +11,17 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import pavia_six_methods as ps  # noqa: E402
+import pavia_six_ext as ex  # noqa: E402
 from data import budgeted_source_split, coordinates_from_mask, load_target_ground_truth_only  # noqa: E402
+from sklearn.linear_model import LogisticRegression  # noqa: E402
 
 DEV = ps.DEV
 BASE = ps.BASE
 SEEDS = [1237, 1239]
-ETAS = [0.2, 0.3, 0.4, 0.5]
+ETAS = [0.1, 0.2, 0.3]
 
 
 def main():
@@ -41,28 +47,48 @@ def main():
         sl = tr[sc[:, 0], sc[:, 1]].astype(np.int64) - 1
         src_feat = ps.spectral_features(src.image, sc, src.image.shape[1])
         tgt_feat = ps.spectral_features(aligned, coords, W)
-        mlp = ps.train_mlp(src_feat, sl, C)
+
+        # head 1: MLP
+        mlp = ex.ps.train_mlp(src_feat, sl, C)
         with torch.no_grad():
             p_mlp = F.softmax(mlp(torch.from_numpy(tgt_feat).to(DEV)), 1).cpu().numpy()
+        # head 2: attention prototype
+        p_attn = ex.spectral_attn_classifier(src_feat, sl, tgt_feat, C)
+        # head 3: masked spectral AE + LR
+        zs, zt = ex.spectral_mae_features(src_feat, tgt_feat)
+        lr = LogisticRegression(max_iter=500).fit(zs, sl)
+        p_ae = lr.predict_proba(zt)
 
+        p_spec = (p_mlp + p_attn + p_ae) / 3.0
         for eta in ETAS:
-            p = (1.0 - eta) * base + eta * p_mlp
+            p = (1.0 - eta) * base + eta * p_spec
             oa, aa, rec = ps.metrics(p, gtl, msk, C)
-            rows.append({"seed": seed, "method": f"MLP_eta{eta}", "oa": round(oa, 2),
+            rows.append({"seed": seed, "method": f"spec_ens_eta{eta}", "oa": round(oa, 2),
                          "aa": round(aa, 2), "per_class": [round(r, 1) for r in rec]})
-            print(f"seed={seed} MLP eta={eta:.1f} OA={oa:.2f} AA={aa:.2f}", flush=True)
+            print(f"seed={seed} spec_ens eta={eta:.1f} OA={oa:.2f} AA={aa:.2f}", flush=True)
+
+        # individual references for the same seed
+        for name, p in (("MLP_only", 0.8 * base + 0.2 * p_mlp),
+                        ("Attn_only", 0.8 * base + 0.2 * p_attn),
+                        ("MAE_only", 0.8 * base + 0.2 * p_ae),
+                        ("gaussian_s3", base)):
+            oa, aa, rec = ps.metrics(p, gtl, msk, C)
+            rows.append({"seed": seed, "method": name, "oa": round(oa, 2),
+                         "aa": round(aa, 2), "per_class": [round(r, 1) for r in rec]})
+            print(f"seed={seed} {name:12s} OA={oa:.2f} AA={aa:.2f}", flush=True)
+
         del m
         torch.cuda.empty_cache()
 
-    with open("/root/autodl-tmp/pavia_mlp_eta_results.json", "w", encoding="utf-8") as f:
+    with open("/root/autodl-tmp/pavia_spec_ens_results.json", "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False, indent=1)
-    print("\n=== MLP ETA SUMMARY ===")
+    print("\n=== ENSEMBLE SUMMARY ===")
     from collections import defaultdict
     agg = defaultdict(list)
     for r in rows:
         agg[r["method"]].append(r["oa"])
     for k, v in sorted(agg.items()):
-        print(f"{k:14s} OA mean={sum(v)/len(v):.2f} runs={v}")
+        print(f"{k:16s} OA mean={sum(v)/len(v):.2f} runs={v}")
 
 
 if __name__ == "__main__":

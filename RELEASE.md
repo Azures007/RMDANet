@@ -9,7 +9,7 @@
 | README 仍是 v7.0 | 旧文档 | 重写为 v8.3/v8.4-clean，含结果表、正式入口、协议声明 | ✅ |
 | 版本信息只写版本说明 | 无精确 commit | `RELEASE.md` 记录 `git describe`；`VERSION.txt` 指向有效模块表与超参披露 | ✅ |
 | 无依赖锁定文件 | 缺 | 新增 `requirements.txt`（含实测版本注释） | ✅ |
-| 多个历史启动器并存 | 20+ 脚本 | README 明确"正式入口"：`ablate_4rows.py` + `scripts/final_eval_locked.py` + `scripts/pavia_eval_seq.py`；其余标注为历史实验入口 | ✅（文件保留，避免误删） |
+| 多个历史启动器并存 | 20+ 脚本 | 已把历史文件移入 `legacy/` 与 `scripts/experimental/`（见其 README）；根目录与 `scripts/` 仅保留正式入口 | ✅ |
 | 实验脚本用绝对路径 | 19 个脚本硬编码 `/root/...` | 全部改为基于 `__file__` 的相对路径；数据/权重/HyperSIGMA 路径改为环境变量覆盖 | ✅ |
 | ZIP 无训练日志与 checkpoint | 缺 | 新增 `results/RESULTS.md`（逐 seed OA/AA/Kappa + checkpoint 路径 + 复现命令）；`results/summary.json` 机器可读 | ✅（权重体积大，不入 zip，按清单从服务器获取） |
 | 自动化测试偏少 | 2 个测试文件 | 新增 `tests/test_protocol_guards.py`：非滑窗拒绝、prior-calib 拒绝、无标签适应 loader、no-op 开关中和、11 项损失断言 | ✅ |

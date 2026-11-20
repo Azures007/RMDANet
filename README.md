@@ -30,7 +30,7 @@
 
 一键复现：`bash run_pavia_best.sh 1237 0`（需 `export PAV_PATH=<Pavia目录>`）。
 
-其他 `run_*.sh` / `scripts/eval_*.py` 属历史实验入口，不作为论文复现入口。
+其他历史实验入口已归入 [`legacy/`](legacy/README.md) 与 `scripts/experimental/`，仅作追溯保留，不作为论文复现入口。
 
 ## 3. 数据
 
