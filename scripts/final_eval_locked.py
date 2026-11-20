@@ -21,8 +21,8 @@ sys.path.insert(0,str(ROOT/'core'))
 from data import (PatchDataset,align_target_bands,coordinates_from_mask,
                   labels_at_coordinates,load_source_scene,load_target_ground_truth_only,
                   load_target_image_only)
-from trainer import (DualReliabilityEncoder,build_parser,build_target_evaluation_loader,
-                     evaluate_target,predict_probabilities)
+from trainer import (DualReliabilityEncoder,build_parser,build_target_adaptation_loader,
+                     build_target_evaluation_loader,evaluate_target,predict_probabilities)
 
 def main():
     p=argparse.ArgumentParser()
@@ -92,8 +92,15 @@ def main():
        fusion_w_min=getattr(t,"fusion_w_min",0.10),
        fusion_w_max=getattr(t,"fusion_w_max",0.90)).to(device)
     model.load_state_dict(checkpoint['model'],strict=True);model.eval()
-    print('[FINAL EVAL] Loading TARGET GT NOW for reporting ONLY')
-    loader=build_target_evaluation_loader(t,aligned)
+    # Strict protocol: target GT is only opened when a branch needs labels
+    # (non-sliding scoring / prior calibration).  The sliding path predicts first.
+    loader=None
+    adapt_loader=None
+    if (not args.sliding) or args.prior_calib:
+        print('[FINAL EVAL] Loading TARGET GT NOW for reporting ONLY')
+        loader=build_target_evaluation_loader(t,aligned)
+    if args.adabn:
+        adapt_loader=build_target_adaptation_loader(t,aligned)
     if args.adabn:
         # P7: AdaBN — recompute BatchNorm statistics on unlabeled target data.
         bn_modules=[m for m in model.modules() if isinstance(m,torch.nn.modules.batchnorm._BatchNorm)]
@@ -101,7 +108,7 @@ def main():
         for m in bn_modules:m.train()
         with torch.no_grad():
             for _ in range(3):
-                for batch in loader:
+                for batch in adapt_loader:
                     model(batch[0].to(device,non_blocking=True))
         model.eval()
     _tent_env = os.environ.get("TENT", "").strip().lower()
@@ -111,7 +118,7 @@ def main():
     elif _cfg_tent is not None:
         tent_enabled = bool(_cfg_tent)
     else:
-        tent_enabled = str(getattr(t, "dataset", "")).lower() == "hyrank" 
+        tent_enabled = False  # strict default: TENT is opt-in only (TENT=1)
     if tent_enabled:
         # Test-time entropy minimization: adapt only BatchNorm affine params/stats
         # on unlabeled target data (no target GT used).
@@ -131,13 +138,15 @@ def main():
                     module.eval()
             optimizer = torch.optim.Adam(bn_params, lr=float(os.environ.get("TENT_LR", "0.001")))
             steps = int(os.environ.get("TENT_STEPS", "50"))
-            iterator = iter(loader)
+            if adapt_loader is None:
+                adapt_loader = build_target_adaptation_loader(t, aligned)
+            iterator = iter(adapt_loader)
             done = 0
             while done < steps:
                 try:
                     batch = next(iterator)
                 except StopIteration:
-                    iterator = iter(loader)
+                    iterator = iter(adapt_loader)
                     batch = next(iterator)
                 x = batch[0].to(device, non_blocking=True)
                 logits = model(x).logits.float()
@@ -508,6 +517,10 @@ def main():
         metrics=metrics_from_confusion(confusion)
         metrics['inference']={'sliding_offsets':len(offsets),'prior_calib':True}
     elif args.prior_calib:
+        raise SystemExit(
+            "[strict] --prior-calib estimates the target prior from a GT-masked loader; "
+            "run with --sliding (full-image predictions) instead."
+        )
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from eval_prior_calib import em_target_prior,metrics_from_confusion
         probabilities_list=[];label_list=[]

@@ -1225,6 +1225,41 @@ def build_target_evaluation_loader(
 
 
 
+def build_target_adaptation_loader(
+    args: argparse.Namespace,
+    target_image: np.ndarray,
+) -> data.DataLoader:
+    """Label-free target loader for optional adaptation (TENT / AdaBN).
+
+    Strict protocol: sample ALL valid target pixels (image mask only), never the
+    ground-truth mask.  ``build_target_evaluation_loader`` must stay reserved for
+    scoring after predictions are frozen.
+    """
+    valid = np.linalg.norm(target_image, axis=-1) > 0
+    coordinates = coordinates_from_mask(valid)
+    if os.environ.get("SPECTRAL_PCA", "").strip() not in ("", "0"):
+        compute_spectral_pca(
+            target_image, int(os.environ.get("SPECTRAL_PCA", "30")), seed=0)
+    if os.environ.get("PRETRAIN_FE", "").strip() == "1":
+        train_target_autoencoder(
+            target_image, int(os.environ.get("PRETRAIN_FE_LATENT", "32")), seed=0)
+    dataset = PatchDataset(
+        target_image,
+        coordinates,
+        patch_size=args.patch_size,
+        labels=None,
+        augment=False,
+    )
+    return data.DataLoader(
+        dataset,
+        batch_size=args.eval_batch_size,
+        shuffle=False,
+        num_workers=min(args.num_workers, 4),
+        pin_memory=torch.cuda.is_available(),
+        worker_init_fn=seed_worker,
+    )
+
+
 def prototype_align_flagment_enabled(args: argparse.Namespace) -> bool:
     return bool(getattr(args, "prototype_align_flag", False))
 
