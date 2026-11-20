@@ -1281,6 +1281,7 @@ def run_epoch(
     device: torch.device,
     refinement: bool,
     alignment_state: dict | None = None,
+    target_iter_holder: list | None = None,
 ) -> dict[str, float]:
     if not hasattr(args, "pseudo_mode"):
         if not hasattr(args, "ablation_id"):
@@ -1296,7 +1297,12 @@ def run_epoch(
         minimum_lr=1.0e-6,
         warmup_epochs=2 if refinement else 5,
     )
-    target_iterator = iter(target_loader)
+    # A1 (CONTINUOUS_TARGET=1): persistent iterator => the target pool is
+    # traversed continuously across epochs instead of re-shuffling each epoch.
+    if target_iter_holder is not None:
+        target_iterator = target_iter_holder[0]
+    else:
+        target_iterator = iter(target_loader)
     accumulator: dict[str, float] = {}
     batches = 0
 
@@ -1333,6 +1339,8 @@ def run_epoch(
             target_x, target_ids = next(target_iterator)
         except StopIteration:
             target_iterator = iter(target_loader)
+            if target_iter_holder is not None:
+                target_iter_holder[0] = target_iterator
             target_x, target_ids = next(target_iterator)
 
         source_x = source_x.to(device, non_blocking=True)
@@ -1711,10 +1719,28 @@ def run_epoch(
                 and bool(memory.source_valid.all().item())
                 and maturity_factor > 0.0
             ):
+                _bridge_protos = None
+                if (os.environ.get("PRAT_BRIDGE", "0").strip() == "1"
+                        and args.use_prat and styled_output is not None):
+                    with torch.no_grad():
+                        _ps = int(getattr(args, "num_classes", 0))
+                        _fs = F.normalize(source_output.features.detach().float(), dim=1)
+                        _fst = F.normalize(styled_output.features.detach().float(), dim=1)
+                        _protos = []
+                        for _c in range(_ps):
+                            _m = source_y.eq(_c)
+                            if int(_m.sum()) == 0:
+                                _protos.append(memory.source_prototypes[_c])
+                                continue
+                            _ms = F.normalize(_fs[_m].mean(0), dim=0)
+                            _mst = F.normalize(_fst[_m].mean(0), dim=0)
+                            _protos.append(F.normalize(0.5 * _ms + 0.5 * _mst, dim=0))
+                        _bridge_protos = torch.stack(_protos)
                 cca_loss = memory.class_conditional_alignment(
                     strong_target_output.features,
                     temperature=float(args.cca_temperature),
                     sample_weights=stage2_weights,
+                    source_prototypes=_bridge_protos,
                 )
                 # CCA warm-up: 从 0 线性升到 lambda_cca
                 warm = int(getattr(args, "cca_warm_epochs", 0))
@@ -2258,6 +2284,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     alignment_state = {'active_epochs': 0, 'first_epoch': None}
+    _tgt_holder = None
+    if os.environ.get('CONTINUOUS_TARGET', '0').strip() == '1':
+        _tgt_holder = [iter(loaders['target_loader'])]
+        print('[A1] continuous target traversal enabled (persistent iterator)')
     start_time = time.time()
     base_pseudo_confidence = float(getattr(args, "pseudo_confidence", memory.pseudo_confidence))
     for epoch in range(1, args.epochs + 1):
@@ -2292,6 +2322,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             device=device,
             refinement=False,
             alignment_state=alignment_state,
+            target_iter_holder=_tgt_holder,
         )
         if epoch in (1, args.epochs):
             family_text = " ".join(
@@ -2464,6 +2495,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 device=device,
                 refinement=True,
                 alignment_state=alignment_state,
+                target_iter_holder=_tgt_holder,
             )
             if refine_epoch == 1 or refine_epoch % args.log_interval == 0 or refine_epoch == args.refine_epochs:
                 elapsed = (time.time() - refinement_start) / 60.0
