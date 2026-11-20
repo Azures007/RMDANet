@@ -34,7 +34,7 @@ conf | margin | time | drift | view | guard | proto | spatial
 
 | 数据集 | 源→目标 | 类别 | 源域标注 | 关键超参 |
 |---|---|---|---|---|
-| Pavia | PaviaU→PaviaC | 9 | 180/类 | α(DRSE_ALPHA_LOGIT) = −4.0 |
+| Pavia | PaviaU→PaviaC | 7 | 180/类 | α(DRSE_ALPHA_LOGIT) = −4.0 |
 | Houston | Houston13→Houston18 | 7 | 180/类 | α = −4.0 |
 | HyRANK | Dioni→Loukia | 12 | 实际可用 2130 | α = −3.5；`--abl-history 0`；`fusion_delta -1.0, fusion_w_max 0.40, fusion_w_min 0.10, fusion_tau_a 0.40` |
 | YRD | yrd_nc12→yrd_nc13 | 7（270 波段） | 实际可用 1155（≈165/类） | α = −4.0；`config.yaml` 沿用 Houston/Pavia 协议 |

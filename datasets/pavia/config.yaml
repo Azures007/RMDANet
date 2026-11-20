@@ -39,6 +39,8 @@ uda:
   pool_alpha_logit: -4.0
 
   ablation_id: full
+  # explicit pseudo-label path (history = cross-epoch memory)
+  pseudo_mode: history
   align_maturity_gate: false
   independent_target_reweight: false
   # no source validation -> report the final epoch (literature-aligned)

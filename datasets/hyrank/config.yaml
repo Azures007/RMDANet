@@ -41,6 +41,13 @@ uda:
   pool_alpha_logit: -3.5
 
   ablation_id: full
+  # documented final protocol (docs/RELIABILITY_ABLATION_RESULTS.md, 数据集与协议):
+  # HyRANK uses the CURRENT pseudo-label path (beat history by 1.53) and conservative fusion.
+  pseudo_mode: current
+  fusion_delta: -1.0
+  fusion_w_max: 0.40
+  fusion_w_min: 0.10
+  fusion_tau_a: 0.40
   align_maturity_gate: false
   independent_target_reweight: false
   # no source validation -> report the final epoch (literature-aligned)

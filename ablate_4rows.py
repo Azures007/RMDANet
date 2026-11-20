@@ -37,6 +37,8 @@ _orig_apply = trainer.apply_ablation_profile
 
 def apply_ablate(args):
     args.ablation_id = "full"
+    # Capture config-declared pseudo path BEFORE the profile defaults overwrite it.
+    _cfg_pseudo = getattr(args, "pseudo_mode", None)
     args = _orig_apply(args)
     row = args._ablate_cfg
 
@@ -73,8 +75,14 @@ def apply_ablate(args):
         args.use_spectral_aux = False
 
     if row["rtml"]:
-        args.pseudo_mode = "history"
-        args.use_probability_history = True
+        if row.get("history") is not None:
+            _pseudo = "history" if int(row["history"]) else "current"
+        elif _cfg_pseudo in {"history", "current", "off"}:
+            _pseudo = _cfg_pseudo
+        else:
+            _pseudo = "history"
+        args.pseudo_mode = _pseudo
+        args.use_probability_history = _pseudo == "history"
         args.use_prototype_veto = True
         args.use_target_prototypes = True
         args.reliability_weighted_prototype_update = True
