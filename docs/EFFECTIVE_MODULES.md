@@ -28,7 +28,7 @@
 | MicroASPP + 中心引导池化（CenterGuidedPooling） | 4 分支空洞卷积 + 三路门控池化（残差式） |
 | 光谱形状分支（CenterSpectralShapeEncoder） | 原始光谱 + 一阶/二阶差分 1D 卷积 |
 | 双向可靠性融合（SpectralReliabilityFusion） | 按分支一致性/置信度门控融合，**不是可学习 gate MLP** |
-| 共享余弦分类器（CosineClassifier） | 160 维特征 → 类别 logits |
+| 共享余弦分类器（CosineClassifier） | **128** 维特征 → 类别 logits（checkpoint 实测 `classifier.weight: [7,128]`） |
 
 ## 3. 原型相关（能写/不能写的边界）
 

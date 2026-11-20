@@ -43,7 +43,7 @@ def mean_std_spectra(img, coords, W, size=3):
 ap = argparse.ArgumentParser()
 ap.add_argument("--ckpt", required=True)
 ap.add_argument("--seed", type=int, default=1237)
-ap.add_argument("--spc", type=int, default=360)
+ap.add_argument("--spc", type=int, default=180)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
 
@@ -52,6 +52,11 @@ _t_seed = getattr(argparse.Namespace(**ck["args"]) if isinstance(ck["args"], dic
 if _t_seed is not None:
     assert int(_t_seed) == int(a.seed), f"checkpoint seed {_t_seed} != requested {a.seed}"
 m, aligned, t, src = ps.build(ck)
+_ck_spc = getattr(t, "source_samples_per_class", None)
+if _ck_spc is not None:
+    assert int(_ck_spc) == int(a.spc), (
+        f"checkpoint trained with {_ck_spc} labels/class but --spc={a.spc}; "
+        "the spectral head would use a different label budget")
 C = int(t.num_classes)
 valid = np.linalg.norm(aligned, axis=-1) > 0
 coords = np.argwhere(valid)
@@ -61,7 +66,8 @@ gtl = gt[coords[:, 0], coords[:, 1]].astype(np.int64) - 1
 msk = gtl >= 0
 logits = ps.infer_logits(m, aligned, coords, t.patch_size).numpy()
 prob = F.softmax(torch.from_numpy(logits), 1).numpy()
-base = ps.gaussian_map(prob, coords, H, W)[coords[:, 0], coords[:, 1]].astype(np.float64)
+_sigma = ps.adaptive_sigma(t)
+base = ps.gaussian_map(prob, coords, H, W, sigma=_sigma)[coords[:, 0], coords[:, 1]].astype(np.float64)
 
 tr, _ = budgeted_source_split(src.ground_truth, total_budget_ratio=0.38, seed=a.seed + 11,
                               samples_per_class=a.spc, train_fraction=1.0)

@@ -18,6 +18,7 @@ import json
 import sys
 
 import numpy as np
+from pathlib import Path
 import torch
 import torch.nn.functional as F
 
@@ -33,7 +34,10 @@ from sklearn.decomposition import NMF  # noqa: E402
 import torch.utils.data as data  # noqa: E402
 
 DEV = "cuda:0" if torch.cuda.is_available() else "cpu"
-BASE = "/root/autodl-tmp/v7clean/results_ablation_clean/pavia"
+BASE = os.environ.get(
+    "PAVIA_RESULTS_DIR",
+    str(Path(__file__).resolve().parents[1] / "results_ablation_clean" / "pavia"),
+)
 SEEDS = [1237, 1239]
 
 
@@ -48,12 +52,14 @@ def build(ck):
                                     strength=t.band_alignment_strength,
                                     renormalize=nm != "median")
     ha = any(str(k).endswith("_alpha_logit") for k in ck["model"])
+    has_spectral = any(str(k).startswith(("spectral_encoder.", "spectral_fusion."))
+                       for k in ck["model"])
     m = DualReliabilityEncoder(
         bands=int(getattr(t, "bands", src.image.shape[-1])), num_classes=t.num_classes,
         projection_dim=t.projection_dim, projection_norm=t.projection_norm,
         aspp_mode=t.aspp_mode, pooling_mode=t.pooling_mode,
         spectral_fusion_mode=t.spectral_fusion_mode, amplitude_channel=t.amplitude_channel,
-        use_spectral_branch=True, pool_center_size=getattr(t, "pool_center_size", 5),
+        use_spectral_branch=has_spectral, pool_center_size=getattr(t, "pool_center_size", 5),
         pool_temperature=getattr(t, "pool_temperature", 0.30),
         pool_gate_init=tuple(float(v) for v in str(getattr(t, "pool_gate_init", "0.6,0.3,0.1")).split(",")),
         pool_residual=ha, pool_alpha_logit=getattr(t, "pool_alpha_logit", -4.0),
@@ -78,6 +84,21 @@ def infer_logits(m, img, coords, ps, bs=512):
             xb = x[0] if isinstance(x, (list, tuple)) else x
             out.append(m(xb.to(DEV)).logits.float().cpu())
     return torch.cat(out)
+
+
+def adaptive_sigma(t):
+    """Same label-free sigma rule as scripts/final_eval_locked.py."""
+    try:
+        import yaml
+        ds = getattr(t, "dataset", "")
+        cfg_path = Path(__file__).resolve().parents[1] / "datasets" / str(ds) / "config.yaml"
+        gsd = float((yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}).get("gsd_m", 0.0))
+        patch = int(getattr(t, "patch_size", 7))
+        if gsd > 0:
+            return float(max(0.0, min(3.0, round((60.0 - gsd * patch) / 20.0))))
+    except Exception:
+        pass
+    return 0.0
 
 
 def gaussian_map(prob, coords, H, W, sigma=3.0):
