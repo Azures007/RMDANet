@@ -38,3 +38,5 @@ Paper-facing module list: docs/EFFECTIVE_MODULES.md
     use_time_score/use_feature_score/use_view_score/use_spatial_reliability/
     prototype_align_flag) are no-ops and are recorded in run_config.json as
     'noop_switches_requested'; independent prototype-alignment loss does not exist.
+
+Release identity: branch feat/loss-families, commit 357425c, git describe pavia_best_88.79-25-g357425c.
