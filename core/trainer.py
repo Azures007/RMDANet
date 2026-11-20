@@ -185,12 +185,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source_class_weight_power", type=float, default=0.32)
     parser.add_argument("--source_sampler_power", type=float, default=0.30)
     parser.add_argument(
-        "--balance_weight_flag",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Pavia-only: inverse-frequency source sampling",
-    )
-    parser.add_argument(
         "--pseudo_balance_flag",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -260,8 +254,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lambda_source_metric", type=float, default=0.055)
     parser.add_argument("--lambda_style_pair", type=float, default=0.080)
     parser.add_argument("--lambda_scale_mi", type=float, default=0.010)
-    parser.add_argument("--lambda_scale_pair", type=float, default=0.020)
-    parser.add_argument("--lambda_center_pair", type=float, default=0.012)
     parser.add_argument("--lambda_pseudo", type=float, default=0.38)
     parser.add_argument("--lambda_soft_consistency", type=float, default=0.12)
     parser.add_argument("--lambda_coral", type=float, default=0.0)
@@ -475,11 +467,11 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     _requested_noop = {
         key: bool(getattr(args, key, False))
         for key in ("use_guard", "use_confusion_loss", "use_time_score",
-                    "use_feature_score", "use_spatial_reliability")
+                    "use_feature_score", "use_spatial_reliability", "use_view_score")
     }
     args.requested_noop_switches = {k: v for k, v in _requested_noop.items() if v}
     for key in ("use_guard", "use_confusion_loss", "use_time_score",
-                "use_feature_score", "use_spatial_reliability"):
+                "use_feature_score", "use_spatial_reliability", "use_view_score"):
         setattr(args, key, False)
 
     return args
@@ -1977,6 +1969,7 @@ def announce_noop_switches(args: argparse.Namespace) -> None:
 
 
 _NOOP_SWITCH_REASONS = {
+    "use_view_score": "view-consistency component is always on; flag is ignored",
     "use_guard": "guard_model is created but never used inside run_epoch()",
     "use_confusion_loss": "no confusion-loss term exists in the total objective",
     "use_time_score": "memory.update() always uses 3 components (conf/view/spatial)",

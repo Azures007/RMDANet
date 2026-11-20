@@ -78,7 +78,6 @@ def apply_ablate(args):
         args.use_probability_history = True
         args.use_time_score = True
         args.use_feature_score = True
-        args.use_view_score = True
         args.use_guard = True
         args.use_prototype_veto = True
         args.use_spatial_reliability = True
@@ -105,7 +104,6 @@ def apply_ablate(args):
         args.use_probability_history = False
         args.use_time_score = False
         args.use_feature_score = False
-        args.use_view_score = False
         args.use_guard = False
         args.use_prototype_veto = False
         args.use_spatial_reliability = False

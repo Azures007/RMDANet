@@ -29,9 +29,7 @@ uda:
   pseudo_warm_epochs: 80
   pseudo_confidence: 0.92
   reliability_threshold: 0.55
-  cempa_start_epoch: 100
   cempa_class_cap: 20
-  spatial_start_epoch: 150
   target_gt_mix_ratio: 0.0
   use_gt_target_mask: false
   lambda_cca: 0.5
@@ -40,7 +38,6 @@ uda:
   prat_style_max: 0.4
   prat_warm_epochs: 80
   strict_class_balance_strength: 1.0
-  balance_weight_flag: true
   pseudo_balance_flag: true
   prototype_align_flag: true
   prototype_weight: 0.03

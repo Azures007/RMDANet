@@ -34,7 +34,6 @@ uda:
   prat_style_max: 0.4
   prat_warm_epochs: 20
   strict_class_balance_strength: 1.0
-  balance_weight_flag: true
   pseudo_balance_flag: true
   prototype_align_flag: true
   prototype_weight: 0.03
