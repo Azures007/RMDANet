@@ -37,7 +37,7 @@ run_one() {
   python -u scripts/final_eval_locked.py \
     --checkpoint "$run/selected_model.pt" \
     --data-path "$data_path" \
-    --output "$run/target_final_once.json" --confirm-final-eval
+    --output "$run/target_final_once.json" --sliding --confirm-final-eval
   echo "########## ${ds^^} RESULT ##########"
   python -u scripts/report_metrics.py "$run/target_final_once.json"
 }

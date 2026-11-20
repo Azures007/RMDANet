@@ -19,5 +19,5 @@ for DS in pavia houston hyrank;do
  fi
  python -u "$ROOT/scripts/final_eval_locked.py" \
   --checkpoint "$RUN/selected_model.pt" --data-path "$DATAROOT/$D" \
-  --output "$RUN/target_final_once.json" --confirm-final-eval
+  --output "$RUN/target_final_once.json" --sliding --confirm-final-eval
 done

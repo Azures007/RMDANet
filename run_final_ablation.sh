@@ -26,8 +26,8 @@ train_row() {  # dataset tag prat pool fusion rtml
 eval_row() {  # dataset tag data_path
   local ds=$1 tag=$2 data=$3
   local RUN="results_ablation_clean/$ds/${tag}_seed${SEED}"
-  python -u eval_tuned.py --checkpoint "$RUN/selected_model.pt" --data-path "$data" \
-    --output "$RUN/target_final_once.json" --confirm-final-eval
+  python -u scripts/final_eval_locked.py --checkpoint "$RUN/selected_model.pt" --data-path "$data" \
+    --output "$RUN/target_final_once.json" --sliding --confirm-final-eval
 }
 
 run_dataset() {  # dataset data_path alpha extra_fusion_args rows...

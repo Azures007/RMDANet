@@ -25,6 +25,7 @@ from trainer import (DualReliabilityEncoder,build_parser,build_target_adaptation
                      build_target_evaluation_loader,evaluate_target,predict_probabilities)
 
 def main():
+
     p=argparse.ArgumentParser()
     p.add_argument('--checkpoint',required=True)
     p.add_argument('--data-path',required=True)
@@ -36,6 +37,12 @@ def main():
     p.add_argument('--sliding',action='store_true',dest='sliding')
     args=p.parse_args()
     if not args.confirm_final_eval: raise PermissionError('Explicit --confirm-final-eval required')
+    if os.environ.get('ADAPTIVE_SMOOTH', '1').strip() != '0' and not args.sliding:
+        raise SystemExit(
+            "[strict] ADAPTIVE_SMOOTH is ON by default (VERSION.txt) but the full-image "
+            "probability map only exists with --sliding. Add --sliding for reported numbers, "
+            "or set ADAPTIVE_SMOOTH=0 to disable smoothing explicitly."
+        )
     path=Path(args.checkpoint);out=Path(args.output)
     if not path.is_file(): raise FileNotFoundError(path)
     if out.exists(): raise FileExistsError(f'Cannot overwrite final evaluation: {out}')

@@ -26,7 +26,7 @@ train_eval() {  # dataset tag alpha data_path
     --tag "$tag"
   local RUN="results_ablation_clean/$ds/${tag}_seed${SEED}"
   python -u scripts/final_eval_locked.py --checkpoint "$RUN/selected_model.pt" \
-    --data-path "$data" --output "$RUN/target_final_once.json" --confirm-final-eval
+    --data-path "$data" --output "$RUN/target_final_once.json" --sliding --confirm-final-eval
 }
 
 # alpha logit only affects RCGP, which is off here; kept identical to the

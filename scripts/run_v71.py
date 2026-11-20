@@ -21,6 +21,7 @@ def get_args(options):
     parser = build_parser()
     args = parser.parse_args([])
     args = load_config_into_args(args, str(ROOT / 'datasets' / options.dataset / 'config.yaml'))
+    args.dataset = options.dataset
     if options.dataset not in DATASETS:
         raise ValueError(options.dataset)
     directory = DATASETS[options.dataset]

@@ -33,7 +33,7 @@ for ROW in $ROWS; do
     --checkpoint "$RUN/selected_model.pt" \
     --data-path "$DATA" \
     --output "$RUN/target_final_once.json" \
-    --confirm-final-eval
+    --sliding --confirm-final-eval
   python -u scripts/report_metrics.py "$RUN/target_final_once.json"
 done
 

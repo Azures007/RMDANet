@@ -10,6 +10,8 @@ Locked inference-time method (default ON):
       sigma  = clip(round((60 - extent) / 20), 0, 3)
   gsd_m per dataset: Pavia 1.3, Houston 2.5, HyRANK 30 (config: datasets/*/config.yaml)
   -> Pavia sigma=3, Houston sigma=2, HyRANK sigma=0 (no smoothing)
+  REQUIREMENT: evaluate with --sliding (full-image probability map);
+  scripts pass --sliding; non-sliding eval now refuses unless ADAPTIVE_SMOOTH=0.
 
 Strict protocol unchanged: all valid target pixels predicted, no target-GT mask,
 GT only used for final metrics (EM prior off, single view, no TTA).
