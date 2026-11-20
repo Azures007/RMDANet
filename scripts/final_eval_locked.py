@@ -43,6 +43,11 @@ def main():
             "probability map only exists with --sliding. Add --sliding for reported numbers, "
             "or set ADAPTIVE_SMOOTH=0 to disable smoothing explicitly."
         )
+    if args.prior_calib and not args.sliding:
+        raise SystemExit(
+            "[strict] --prior-calib estimates the target prior from a GT-masked loader; "
+            "run with --sliding (full-image predictions) instead."
+        )
     path=Path(args.checkpoint);out=Path(args.output)
     if not path.is_file(): raise FileNotFoundError(path)
     if out.exists(): raise FileExistsError(f'Cannot overwrite final evaluation: {out}')
@@ -524,10 +529,6 @@ def main():
         metrics=metrics_from_confusion(confusion)
         metrics['inference']={'sliding_offsets':len(offsets),'prior_calib':True}
     elif args.prior_calib:
-        raise SystemExit(
-            "[strict] --prior-calib estimates the target prior from a GT-masked loader; "
-            "run with --sliding (full-image predictions) instead."
-        )
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from eval_prior_calib import em_target_prior,metrics_from_confusion
         probabilities_list=[];label_list=[]

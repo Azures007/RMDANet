@@ -1,3 +1,4 @@
+import os
 """Pavia: neigh-view eta sweep + 3-view (raw/continuum/neigh) average. 2 seeds."""
 import json
 import sys
@@ -6,8 +7,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pavia_six_methods as ps  # noqa: E402
 import pavia_multiview_mlp as mv  # noqa: E402
 from data import budgeted_source_split, coordinates_from_mask, load_target_ground_truth_only  # noqa: E402

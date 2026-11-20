@@ -1,3 +1,4 @@
+import os
 """Pavia A1+A2: multi-view spectral heads (raw / derivative / continuum-removed / neighborhood-mean)
 with 5-seed MLP ensemble per view, fused into the base model probability (eta pre-registered).
 
@@ -11,8 +12,8 @@ import torch
 import torch.nn.functional as F
 from scipy.ndimage import uniform_filter
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pavia_six_methods as ps  # noqa: E402
 from data import budgeted_source_split, coordinates_from_mask, load_target_ground_truth_only  # noqa: E402
 

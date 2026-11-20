@@ -1,3 +1,4 @@
+import os
 """Pavia N1+N2: multi-scale neighborhood means (3/5/7) + edge-aware (spectral-similarity
 weighted) neighborhood spectra, 5-MLP ensemble per view, eta=0.3 (and 0.4 reference)."""
 import json
@@ -8,8 +9,8 @@ import torch
 import torch.nn.functional as F
 from scipy.ndimage import uniform_filter
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pavia_six_methods as ps  # noqa: E402
 import pavia_multiview_mlp as mv  # noqa: E402
 from data import budgeted_source_split, coordinates_from_mask, load_target_ground_truth_only  # noqa: E402

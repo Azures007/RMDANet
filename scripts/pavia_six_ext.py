@@ -1,3 +1,4 @@
+import os
 """Pavia methods 5 (SpectralAttn) and 6 (MAE-style spectral autoencoder) on 2 seeds.
 
 Run: cd /root/autodl-tmp/v7clean && python scripts/pavia_six_ext.py
@@ -9,8 +10,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pavia_six_methods as ps  # noqa: E402
 from data import budgeted_source_split, coordinates_from_mask, load_target_ground_truth_only  # noqa: E402
 

@@ -1,3 +1,4 @@
+import os
 """Generic multi-scale neighborhood spectral head eval (Houston / HyRANK / Pavia).
 
 Gaussian sigma follows the repo rule: sigma = clip(round((60 - gsd*patch)/20), 0, 3).
@@ -12,8 +13,8 @@ import torch
 import torch.nn.functional as F
 from scipy.ndimage import gaussian_filter, uniform_filter
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pavia_six_methods as ps  # noqa: E402
 import pavia_multiview_mlp as mv  # noqa: E402
 from data import budgeted_source_split, coordinates_from_mask, load_target_ground_truth_only  # noqa: E402
@@ -39,7 +40,7 @@ def gsd_of(args):
         import yaml
         from pathlib import Path
         ds = getattr(args, "dataset", "")
-        cfg = Path("/root/autodl-tmp/v7clean/datasets") / str(ds) / "config.yaml"
+        cfg = Path(__file__).resolve().parents[1] / "datasets" / str(ds) / "config.yaml"
         return float((yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}).get("gsd_m", 0.0))
     except Exception:
         return 0.0

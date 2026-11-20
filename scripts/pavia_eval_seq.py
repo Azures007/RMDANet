@@ -1,3 +1,4 @@
+import os
 """Pavia sequential fusion (MS eta .4 -> S2 eta .2) with configurable source budget."""
 import argparse
 import json
@@ -8,8 +9,8 @@ import torch
 import torch.nn.functional as F
 from scipy.ndimage import uniform_filter
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pavia_six_methods as ps  # noqa: E402
 import pavia_multiview_mlp as mv  # noqa: E402
 from pavia_n1n2 import mean_spectra  # noqa: E402

@@ -1,0 +1,12 @@
+# Tested with Python 3.12 (server: CUDA 12.8, torch 2.8.0+cu128)
+# Exact versions from the verified run environment are noted as comments;
+# ranges below keep the release installable on other CUDA stacks.
+
+torch>=2.0            # tested: 2.8.0+cu128
+torchvision>=0.15     # tested: (matching torch)
+numpy>=1.23.5,<2.6    # tested: 2.5.5 (scipy prints a <2.3 reminder; runs fine)
+scipy>=1.10           # tested: 1.14.1
+scikit-learn>=1.2     # tested: 1.8.0
+scikit-image>=0.20    # tested: 0.24.0
+PyYAML>=6.0           # tested: 6.0.2
+tqdm>=4.60

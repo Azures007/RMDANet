@@ -1,7 +1,8 @@
+import os
 """Stage A: HyperSIGMA frozen features -> target posterior npz (Pavia). No import of v7clean model."""
 import sys
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/core")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core"))
 import argparse
 import numpy as np
 import torch

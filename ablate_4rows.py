@@ -21,7 +21,10 @@ sys.path.insert(0, str(ROOT / "core"))
 import trainer
 
 DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK", "yrd": "YRD_extract/YRD"}
-PAVIA_DATA = "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets"
+PAVIA_DATA = os.environ.get(
+    "PAVIA_DATA_ROOT",
+    "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets",
+)
 
 ROWS = {
     "base":      dict(prat=0, pool="gap",    fusion="off", rtml=0),
@@ -121,7 +124,7 @@ def main():
     p.add_argument("--abl-proto", type=int, choices=[0, 1])
     p.add_argument("--abl-history", type=int, choices=[0, 1])
     p.add_argument("--dataset", choices=sorted(DATASET_DIR), required=True)
-    p.add_argument("--data-root", default="/root/autodl-tmp/Datasets")
+    p.add_argument("--data-root", default=os.environ.get("DATASETS_ROOT", "/root/autodl-tmp/Datasets"))
     p.add_argument("--out-root", default=str(ROOT / "results_ablation_clean"))
     a = p.parse_args()
 
