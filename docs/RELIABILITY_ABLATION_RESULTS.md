@@ -1540,7 +1540,7 @@ v8.2 代码（HEAD `6d2e8d4`）checkpoint，seed1237，严格单视图全图有�
 
 ## 10.73 自适应空间平滑（锁定为默认评估方法，2026-11-19）
 
-方法：对全图 78 万有效像元的概率图做 Gaussian 平滑，sigma 由影像元数据自动计算（无目标 GT）：
+方法：对全图 78 万有效像元的概率图做 Gaussian 平滑，sigma 由数据集级 `gsd_m` 常量按固定经验规则给出（运行时无目标 GT；但规则常量在开发期经目标 OA 调定，见 `docs/HYPERPARAM_SELECTION.md`）：
 
 ```
 extent = gsd_m * patch_size

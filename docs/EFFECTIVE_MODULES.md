@@ -43,7 +43,7 @@
 | 项 | 默认 |
 |---|---|
 | 预测 | 单视图、**全部有效目标像元**（`SLIDING_RADIUS=0` + `--sliding`） |
-| 平滑 | `ADAPTIVE_SMOOTH=1`：全图概率图 Gaussian 平滑，σ 由 `gsd_m × patch` 自动确定（Pavia 3 / Houston 2 / HyRANK 0） |
+| 平滑 | `ADAPTIVE_SMOOTH=1`：全图概率图 Gaussian 平滑；σ 由 `gsd_m × patch` 的**固定经验规则**给出（Pavia 3 / Houston 2 / HyRANK 0）。`gsd_m` 是 config 常量，60/20 为开发期经目标 OA 调定的常量，见 `docs/HYPERPARAM_SELECTION.md` |
 | 温度 | `EVAL_TEMPERATURE=1.0` |
 | EM 先验 | 关闭（`P2_ALPHA=0`） |
 | 后处理 | guided filter / margin match / pair bias / majority / TENT 默认全关 |
