@@ -68,7 +68,7 @@ for n, mm in hs.named_modules():
     if isinstance(mm, torch.nn.Linear):
         last_linear = mm
 buf = {}
-last_linear.register_forward_pre_hook(lambda mod, inp: buf.__setitem__("x", inp[0].detach()))
+last_linear.register_forward_pre_hook(lambda _mod, inp: buf.__setitem__("x", inp[0].detach()))
 
 
 def extract(pca, cs, bs=256):
