@@ -1,9 +1,9 @@
 #!/bin/bash
 # Strict-baseline pipeline: stage1 training only, strict evaluation
-#   - train: v7.6 (11 losses)
+#   - train: v8.3 (11 losses)
 #   - eval : predict ALL valid target pixels (no target GT mask),
-#            NO sliding / guided filter / prior matching / TENT,
-#            metrics computed only on GT-labeled pixels.
+#            single-view full-image inference + adaptive Gaussian smoothing
+#            (no guided filter / prior matching / TENT / pair bias / majority).
 #
 # Usage:  export PAV_PATH=/path/to/Pavia ; bash run_strict_baseline.sh <seed> [gpu]
 set -e
@@ -21,7 +21,7 @@ $PY -u ablate_4rows.py --dataset pavia --seed "$SEED" --gpu 0 --num_workers 2 \
   --tag "$TAG"
 BASE="results_ablation_clean/pavia/${TAG}_seed${SEED}"
 env SLIDING_RADIUS=0 EVAL_TEMPERATURE=1.0 GUIDED_FILTER=0 MARGIN_MATCH=0 PAIR_BIAS=0 TENT=0 \
-  PSEUDO_MODE_OVERRIDE=history \
+  ADAPTIVE_SMOOTH=1 PSEUDO_MODE_OVERRIDE=history \
   $PY -u scripts/final_eval_locked.py --checkpoint "$BASE/selected_model.pt" \
   --data-path "$PAV_PATH" --output "$BASE/strict_final.json" \
   --sliding --confirm-final-eval
