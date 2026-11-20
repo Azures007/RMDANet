@@ -38,7 +38,6 @@ from memory import ReliabilityPrototypeMemory
 from model import DualReliabilityEncoder, ModelOutput, set_runtime_domain
 from prat import PhaseReliabilityResidualAmplitudeTransfer
 from loss_families import family_totals
-import bdta
 from v71_controls import (reliability_lmmd, maturity_snapshot, independent_spectral_view,
                           js_agreement)
 from credibility import coral_loss_weighted, target_credibility
@@ -1778,24 +1777,6 @@ def run_epoch(
                         tcd_term = supcon_loss(_feat, _tcd_label,
                                                temperature=float(os.environ.get("TCD_TEMP", "0.1")))
                         _tcd_w = float(os.environ.get("TCD_W", "0.2")) * _tcd_prog
-            _bdta_raw = float(os.environ.get("BDTA_W", "0"))
-            _bdta_start = int(os.environ.get("BDTA_START", "25"))
-            _bdta_ramp = int(os.environ.get("BDTA_RAMP", "10"))
-            _bdta_w = 0.0
-            if _bdta_raw > 0.0 and epoch >= _bdta_start:
-                _bdta_w = _bdta_raw * min(
-                    1.0, float(epoch - _bdta_start + 1) / max(1, _bdta_ramp))
-            bdta_term = source_loss.new_tensor(0.0)
-            _bdta_target = locals().get("target_output")
-            _bdta_teacher_p = locals().get("teacher_probability")
-            if (_bdta_w > 0.0 and _bdta_target is not None
-                    and _bdta_teacher_p is not None and hasattr(_bdta_target, "features")):
-                bdta_term = bdta.compute_bdta_loss(
-                    _bdta_target.features,
-                    _bdta_teacher_p,
-                    memory,
-                    k=int(os.environ.get("BDTA_K", "8")),
-                )
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1812,7 +1793,6 @@ def run_epoch(
                 + _supcon_w * supcon_term
                 + _bnm_w * bnm_term
                 + _tcd_w * tcd_term
-                + _bdta_w * bdta_term
             )
 
             # Paper-level four-family view (logging only; total_loss above is
@@ -1882,7 +1862,6 @@ def run_epoch(
 
         batch_values = {
             "loss": total_loss.detach(),
-                "bdta": bdta_term.detach(),
             "sup": source_loss.detach(),
             "style_sup": styled_supervision.detach(),
             "pseudo": pseudo_loss.detach(),
