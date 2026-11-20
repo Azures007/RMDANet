@@ -1,6 +1,5 @@
 """HAASF probe: heterogeneity-adaptive multi-scale spectral fusion (Pavia, eval-only)."""
 import argparse
-import itertools
 import json
 import sys
 

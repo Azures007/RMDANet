@@ -199,7 +199,6 @@ class CenterGuidedPooling(nn.Module):
         gate_init: tuple[float, float, float] = (0.38, 0.47, 0.15),
         residual: bool = False,
         alpha_logit: float = 0.0,
-        het_gate: bool = False,
     ) -> None:
         super().__init__()
         if mode not in {"gap", "center", "guided"}:
@@ -228,11 +227,6 @@ class CenterGuidedPooling(nn.Module):
         # alpha = sigmoid(learnable logit), initialised near zero so the module
         # starts from the stable GAP baseline and only deviates when helpful.
         self._alpha_logit = nn.Parameter(torch.tensor(float(alpha_logit))) if self.residual else None
-        # C1 (HET_GATE=1): per-sample heterogeneity modulation of the three-way
-        # gate.  The scalar beta is zero-initialised, so training starts exactly
-        # from the baseline pooling and only deviates if it helps.
-        self.het_gate = bool(het_gate)
-        self.het_beta = nn.Parameter(torch.zeros(1)) if self.het_gate else None
         self._crre = os.environ.get("CRRE", "0").strip() == "1"
         if self._crre:
             self.crre_mlp = nn.Sequential(
@@ -269,14 +263,7 @@ class CenterGuidedPooling(nn.Module):
             [global_descriptor, center_descriptor, attended_descriptor, discrepancy], dim=1
         )
         if self.mode == "guided":
-            gate_logits = self.gate(gate_input)
-            if self.het_gate and self.het_beta is not None:
-                # Local spectral heterogeneity of the patch (1 - cos to mean).
-                xn = F.normalize(x, dim=1)
-                h = (1.0 - (xn * xn.mean(dim=(2, 3), keepdim=True)).sum(1)).mean(dim=(1, 2))
-                h = (h - h.mean()) / (h.std() + 1e-6)
-                gate_logits = gate_logits + self.het_beta * h.unsqueeze(1)
-            weights = torch.softmax(gate_logits, dim=1)
+            weights = torch.softmax(self.gate(gate_input), dim=1)
         elif self.mode == "gap":
             weights = global_descriptor.new_zeros((batch, 3))
             weights[:, 0] = 1.0
@@ -614,7 +601,6 @@ class DualReliabilityEncoder(nn.Module):
         pool_gate_init: tuple[float, float, float] = (0.6, 0.3, 0.1),
         pool_residual: bool = True,
         pool_alpha_logit: float = -4.0,
-        het_gate: bool = False,
         fusion_alpha: float = 1.0,
         fusion_delta: float = -0.2,
         fusion_tau_a: float = 0.20,
@@ -652,7 +638,6 @@ class DualReliabilityEncoder(nn.Module):
             gate_init=pool_gate_init,
             residual=pool_residual,
             alpha_logit=pool_alpha_logit,
-            het_gate=het_gate,
         )
         if projection_norm == "batch":
             norm: nn.Module = (DomainBatchNorm1d(256) if os.environ.get("DSBN", "0").strip() == "1" else nn.BatchNorm1d(256))

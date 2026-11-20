@@ -2190,7 +2190,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         pool_gate_init=tuple(float(v) for v in str(args.pool_gate_init).split(",")),
         pool_residual=args.pool_residual,
         pool_alpha_logit=args.pool_alpha_logit,
-        het_gate=os.environ.get("HET_GATE", "0").strip() == "1",
         fusion_alpha=args.fusion_alpha,
         fusion_delta=args.fusion_delta,
         fusion_tau_a=args.fusion_tau_a,

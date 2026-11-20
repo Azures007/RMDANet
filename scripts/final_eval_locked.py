@@ -86,7 +86,6 @@ def main():
     has_spectral_branch = any(
         str(k).startswith(("spectral_encoder.", "spectral_fusion.")) for k in checkpoint["model"].keys()
     )
-    has_het_gate = any(str(k).endswith("het_beta") for k in checkpoint["model"].keys())
     model=DualReliabilityEncoder(bands=int(getattr(t,'bands',src.image.shape[-1])),num_classes=t.num_classes,
        projection_dim=t.projection_dim,projection_norm=t.projection_norm,
        aspp_mode=t.aspp_mode,pooling_mode=t.pooling_mode,
@@ -97,7 +96,6 @@ def main():
        pool_gate_init=tuple(float(v) for v in str(getattr(t,"pool_gate_init","0.6,0.3,0.1")).split(",")),
        pool_residual=has_residual_alpha,
        pool_alpha_logit=getattr(t,"pool_alpha_logit",-4.0),
-       het_gate=has_het_gate,
        fusion_alpha=getattr(t,"fusion_alpha",1.0),
        fusion_delta=getattr(t,"fusion_delta",-0.2),
        fusion_tau_a=getattr(t,"fusion_tau_a",0.20),
