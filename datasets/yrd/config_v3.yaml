@@ -45,7 +45,6 @@ uda:
   align_maturity_gate: false
   independent_target_reweight: false
   select_final_epoch: true
-  anchor_freeze_epoch: 17
   pseudo_start_epoch: 17
   pseudo_warm_epochs: 10
   lmmd_start_epoch: 25
@@ -60,8 +59,6 @@ uda:
   lambda_coral: 0.3
   lambda_lmmd: 0.3
   prototype_align_flag: true
-  prototype_weight: 0.03
-  prototype_confidence: 0.95
   include_target_scale_mi: true
   strict_class_balance_strength: 1.0
   use_early_target_adaptation: true

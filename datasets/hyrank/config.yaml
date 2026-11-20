@@ -46,7 +46,6 @@ uda:
   # no source validation -> report the final epoch (literature-aligned)
   select_final_epoch: true
   # schedule scaled to 50 epochs (proportional to the 60-epoch v2.2b schedule)
-  anchor_freeze_epoch: 17
   pseudo_start_epoch: 17
   pseudo_warm_epochs: 10
   lmmd_start_epoch: 25
@@ -62,8 +61,6 @@ uda:
   cca_temperature: 0.10
   lambda_coral: 0.3
   lambda_lmmd: 0.3
-  prototype_weight: 0.06
-  prototype_confidence: 0.95
   include_target_scale_mi: true
   strict_class_balance_strength: 0.0
   use_early_target_adaptation: true

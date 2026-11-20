@@ -39,8 +39,6 @@ uda:
   strict_class_balance_strength: 1.0
   pseudo_balance_flag: true
   prototype_align_flag: true
-  prototype_weight: 0.03
-  prototype_confidence: 0.95
   include_target_scale_mi: true
   use_early_target_adaptation: true
   memory_update_start_epoch: 1

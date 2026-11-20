@@ -180,7 +180,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ema_decay", type=float, default=0.996)
     parser.add_argument("--include_target_scale_mi", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--use_ema_teacher", action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument("--anchor_freeze_epoch", type=int, default=40)
     parser.add_argument("--label_smoothing", type=float, default=0.035)
     parser.add_argument("--source_class_weight_power", type=float, default=0.32)
     parser.add_argument("--source_sampler_power", type=float, default=0.30)
@@ -218,8 +217,6 @@ def build_parser() -> argparse.ArgumentParser:
             "high-confidence target pseudo labels. No effect on other dataset pairs."
         ),
     )
-    parser.add_argument("--prototype_weight", type=float, default=0.05)
-    parser.add_argument("--prototype_confidence", type=float, default=0.95)
 
     parser.add_argument("--prat_style_max", type=float, default=0.64)
     parser.add_argument("--prat_warm_epochs", type=int, default=55)

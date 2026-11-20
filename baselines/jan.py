@@ -24,7 +24,8 @@ def main():
     common.train_baseline(
         "jan", a.dataset, seed=a.seed, epochs=a.epochs,
         steps_per_epoch=a.steps_per_epoch, batch_size=a.batch_size,
-        lr=a.lr, source_per_class=a.source_per_class, out_root=a.out_root,
+        lr=a.lr, source_per_class=a.source_per_class,
+        normalize_mode=a.normalize_mode, out_root=a.out_root,
         extra={"jmmd_weight": a.jmmd_weight},
     )
 

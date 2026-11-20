@@ -110,10 +110,7 @@ def main():
     p.add_argument("--abl-pool", choices=["guided", "gap"])
     p.add_argument("--abl-fusion", choices=["reliable", "off", "bidirectional"])
     p.add_argument("--abl-rtml", type=int, choices=[0, 1])
-    p.add_argument("--abl-guard", type=int, choices=[0, 1])
-    p.add_argument("--abl-spatial", type=int, choices=[0, 1])
     p.add_argument("--abl-proto", type=int, choices=[0, 1])
-    p.add_argument("--abl-confusion", type=int, choices=[0, 1])
     p.add_argument("--abl-history", type=int, choices=[0, 1])
     p.add_argument("--dataset", choices=sorted(DATASET_DIR), required=True)
     p.add_argument("--data-root", default="/root/autodl-tmp/Datasets")
@@ -127,8 +124,7 @@ def main():
             raise SystemExit(f"--tag requires explicit: {', '.join('--' + m for m in missing)}")
         cfg = dict(prat=a.abl_prat, pool=a.abl_pool, fusion=a.abl_fusion, rtml=a.abl_rtml,
                    drse=(1 if a.abl_drse is None else a.abl_drse),
-                   guard=a.abl_guard, spatial=a.abl_spatial, proto=a.abl_proto,
-                   confusion=a.abl_confusion, history=a.abl_history)
+                   proto=a.abl_proto, history=a.abl_history)
         run_name = a.tag
     else:
         if not a.row:
