@@ -239,7 +239,7 @@ class CenterGuidedPooling(nn.Module):
             self.crre_alpha = nn.Parameter(torch.tensor(0.1))
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        batch, channels, height, width = x.shape
+        _, _, height, width = x.shape
         global_descriptor = F.adaptive_avg_pool2d(x, 1).flatten(1)
         crop_h = min(self.center_size, height)
         crop_w = min(self.center_size, width)

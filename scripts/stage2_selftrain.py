@@ -117,7 +117,6 @@ def main() -> None:
     print(f"[stage2] pseudo candidates kept: {int(keep_np.sum())}/{len(keep_np)}")
     if args.slic or args.slic_auto:
         from skimage.segmentation import slic as _slic
-        height, width = aligned.shape[:2]
         _bands = aligned[:, :, :3] if aligned.shape[2] >= 3 else aligned
         pred_np = prediction.numpy()
         conf_np = confidence.numpy()
