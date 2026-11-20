@@ -1902,6 +1902,30 @@ def run_epoch(
     })
     return metrics
 
+_RECORDED_ENV_KEYS = (
+    "ABL_POOL_CENTER_SIZE", "ADAPTIVE_CREATE_SIM", "ADAPTIVE_MEMORY", "ALIGN_COVERAGE_SCALE",
+    "ALIGN_MATURITY_GATE", "AMPLITUDE_OVERRIDE", "AMP_BF16", "ANCHOR_MODE", "ASPP_DILATIONS",
+    "BACKBONE", "BNM", "BNM_RAMP", "BNM_START", "BNM_W", "BOUNDED_CLASS_FLOOR", "CCA_DIAG",
+    "CLASS_CORAL", "CLUSTER_PSEUDO", "CROSS_MIXUP", "CRRE", "CTX_CH", "CTX_DERIV", "CTX_EXTRA_CH",
+    "CTX_W", "CTX_WIN", "CURRICULUM_CONF", "CURRICULUM_EXTRA", "CURRICULUM_WARM", "DHS_HEAD",
+    "DIFFUSION_AUG", "DIFFUSION_PER_CLASS", "DIFFUSION_STEPS", "DSBN", "EDGE_ENHANCE", "EDGE_GAIN",
+    "EMA_SCHEDULE", "FFT_AUG", "FFT_AUG_BETA", "FREQ_AUG_OFF", "FREQ_DUAL", "FUSION_LOGIT_MIX",
+    "FUSION_NO_AVG_FALLBACK", "KNN_GAMMA", "KNN_K", "KNN_PROP", "LEARNABLE_ALIGN_WEIGHTS",
+    "LEARNABLE_FUSION_DELTA", "LEARNABLE_POOL_TEMP", "LOOKAHEAD", "LOOKAHEAD_ALPHA", "LOOKAHEAD_K",
+    "LOSS_ABL", "MICROBLOCK_TARGET", "MIXUP_AUG", "MIXUP_PROB", "MPROTO", "MPROTO_K",
+    "MULTISCALE_PATCH", "MULTISCALE_SIZES", "NORMALIZE_MODE_OVERRIDE", "OPEN_SET_FRAC",
+    "OPEN_SET_OT", "OPEN_SET_TAU", "P4_FILTER", "P4_FILTER_MAP", "P4_MOMENTUM", "P4_STATS",
+    "P5_LATE_QUOTA", "P5_LATE_START", "P5_MARGIN", "P5_PAIRS", "P6_BOOST", "P6_CLASSES", "P6_LOWK",
+    "P6_PROB", "PATCH_SIZE_OVERRIDE", "PRETRAIN_FE", "PRETRAIN_FE_LATENT", "PROB_MOMENTUM",
+    "PROTOTYPE_STABILITY_RATE", "PSEUDO_AUDIT", "PSEUDO_CLASS_W", "PSEUDO_MODE_OVERRIDE",
+    "PSEUDO_STATS", "SOURCE_SPATIAL", "SOURCE_SPATIAL_GRID", "SP3D", "SP3D_W", "SPECTRAL_PCA",
+    "SPEC_TEACHER", "SPEC_TEACHER_GAMMA", "SPGTR", "SPGTR_CLS_SRC_ONLY", "SPGTR_LOG", "STAGE2_BETA",
+    "STAGE2_GATING", "STAGE2_WARMUP", "SUPCON", "SUPCON_W", "TCD", "TCD_CLASSES", "TCD_RAMP",
+    "TCD_START", "TCD_TEMP", "TCD_THR", "TCD_W", "TEACHER_SOFT_DECAY", "TGT_SCALE_PAD_FIX",
+    "WEAK_CLASS_IDS", "WEAK_CLASS_WEIGHT"
+)
+
+
 def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     """Effective (post-override) configuration actually used by this run."""
     lambda_keys = (
@@ -1939,17 +1963,7 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         "noop_switches_requested": dict(
             getattr(args, "requested_noop_switches", {})
         ),
-        "env": {
-            key: os.environ.get(key, "")
-            for key in ("BACKBONE_VARIANT", "R1_LOSS",
-                        "R1_DROP_SCALE_MI", "LOSS_ABL", "STAGE1_SWA", "STAGE1_STYLE",
-                        "STAGE1_AUG", "DRSE_ALPHA_LOGIT", "ABL_POOL_CENTER_SIZE", "S5_PRETRAINED",
-                        "PSEUDO_MODE_OVERRIDE", "NORMALIZE_MODE_OVERRIDE", "AMPLITUDE_OVERRIDE",
-                        "STAGE2_GATING", "STAGE2_WARMUP", "STAGE2_BETA",
-                        "PATCH_SIZE_OVERRIDE", "OPEN_SET_OT", "OPEN_SET_FRAC", "OPEN_SET_TAU",
-                        "P5_PAIRS", "P5_MARGIN", "TEACHER_SOFT_DECAY", "P5_LATE_START", "P5_LATE_QUOTA",
-                        "CURRICULUM_CONF", "CURRICULUM_WARM", "CURRICULUM_EXTRA")
-        },
+        "env": {key: os.environ.get(key, "") for key in _RECORDED_ENV_KEYS},
     }
     return snapshot
 
