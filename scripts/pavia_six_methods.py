@@ -54,6 +54,7 @@ def build(ck):
     ha = any(str(k).endswith("_alpha_logit") for k in ck["model"])
     has_spectral = any(str(k).startswith(("spectral_encoder.", "spectral_fusion."))
                        for k in ck["model"])
+    has_het = any(str(k).endswith("het_beta") for k in ck["model"])
     m = DualReliabilityEncoder(
         bands=int(getattr(t, "bands", src.image.shape[-1])), num_classes=t.num_classes,
         projection_dim=t.projection_dim, projection_norm=t.projection_norm,
@@ -63,6 +64,7 @@ def build(ck):
         pool_temperature=getattr(t, "pool_temperature", 0.30),
         pool_gate_init=tuple(float(v) for v in str(getattr(t, "pool_gate_init", "0.6,0.3,0.1")).split(",")),
         pool_residual=ha, pool_alpha_logit=getattr(t, "pool_alpha_logit", -4.0),
+        het_gate=has_het,
         fusion_alpha=getattr(t, "fusion_alpha", 1.0),
         fusion_delta=getattr(t, "fusion_delta", -0.2),
         fusion_tau_a=getattr(t, "fusion_tau_a", 0.20),
