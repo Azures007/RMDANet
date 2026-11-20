@@ -27,9 +27,6 @@ def l2n(x):
     return x / (np.linalg.norm(x, axis=1, keepdims=True) + 1e-8)
 
 
-def view_raw(feat):
-    return feat
-
 
 def view_deriv(feat):
     d = np.diff(feat, axis=1)

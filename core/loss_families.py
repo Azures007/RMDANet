@@ -56,8 +56,3 @@ def family_totals(values: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]
     return totals
 
 
-def family_report(values: Mapping[str, torch.Tensor]) -> str:
-    """One-line human-readable family summary (for training logs)."""
-    totals = family_totals(values)
-    parts = [f"{name}={float(value.detach()):.4f}" for name, value in totals.items()]
-    return "[loss-families] " + " ".join(parts)
