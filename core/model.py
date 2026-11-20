@@ -745,10 +745,16 @@ class DualReliabilityEncoder(nn.Module):
         if self.spectral_encoder is not None:
             spectral_features = self.spectral_encoder(x_main)
             spectral_logits = self.classifier(spectral_features)
-            features, _, spectral_reliability = self.spectral_fusion(
+            _fused, _fweight, spectral_reliability = self.spectral_fusion(
                 context_features, spectral_features, context_logits, spectral_logits
             )
-            logits = self.classifier(features)
+            features = _fused
+            if (os.environ.get("FUSION_LOGIT_MIX", "0").strip() == "1"
+                    and self.spectral_fusion.mode == "bidirectional"):
+                _w = spectral_reliability[:, None].to(context_logits.dtype)
+                logits = (1.0 - _w) * context_logits + _w * spectral_logits
+            else:
+                logits = self.classifier(features)
         else:
             # Single-branch (DRSE disabled): no spectral branch, no fusion.
             features = context_features
