@@ -2173,6 +2173,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if _epoch_override:
         args.epochs = int(_epoch_override)
         print(f"[exp] epochs override -> {args.epochs}")
+    _spc_env = os.environ.get("SOURCE_SPC", "").strip()
+    if _spc_env:
+        args.source_samples_per_class = int(_spc_env)
+        print(f"[exp] source_samples_per_class override -> {args.source_samples_per_class}")
     for _attr, _env in (("pseudo_min_per_class", "PSEUDO_MIN_PER_CLASS"),
                         ("lambda_cca", "LAMBDA_CCA"),
                         ("lambda_pseudo", "LAMBDA_PSEUDO"),
