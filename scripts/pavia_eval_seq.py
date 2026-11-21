@@ -44,6 +44,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--ckpt", required=True)
 ap.add_argument("--seed", type=int, default=1237)
 ap.add_argument("--spc", type=int, default=180)
+ap.add_argument("--pct", type=float, default=0.0)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
 
@@ -75,7 +76,8 @@ _sigma = ps.adaptive_sigma(t)
 base = ps.gaussian_map(prob, coords, H, W, sigma=_sigma)[coords[:, 0], coords[:, 1]].astype(np.float64)
 
 tr, _ = budgeted_source_split(src.ground_truth, total_budget_ratio=0.38, seed=a.seed + 11,
-                              samples_per_class=a.spc, train_fraction=1.0)
+                              samples_per_class=a.spc, train_fraction=1.0,
+                              per_class_fraction=a.pct)
 sc = coordinates_from_mask(tr > 0)
 sl = tr[sc[:, 0], sc[:, 1]].astype(np.int64) - 1
 print(f"source samples={len(sc)}", flush=True)

@@ -951,6 +951,7 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             seed=args.seed + 11,
             samples_per_class=int(getattr(args, "source_samples_per_class", 0)),
             train_fraction=float(args.source_budget_train_fraction),
+            per_class_fraction=float(os.environ.get("SOURCE_PCT", "0") or 0),
         )
         eligible = int((source_train_gt > 0).sum() + (source_validation_gt > 0).sum())
         print(f"[v7.1 source-budget] accessible GT={eligible} "

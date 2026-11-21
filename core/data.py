@@ -393,7 +393,8 @@ def stratified_source_split(
 
 def budgeted_source_split(ground_truth: np.ndarray, total_budget_ratio: float,
                           seed: int, samples_per_class: int = 0,
-                          train_fraction: float = 0.80) -> tuple[np.ndarray, np.ndarray]:
+                          train_fraction: float = 0.80,
+                          per_class_fraction: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
     """Only budgeted SOURCE labels can be used for fitting AND model selection.
 
     A ratio of 0.05 means at most 5% of source-labeled pixels per class in
@@ -403,7 +404,7 @@ def budgeted_source_split(ground_truth: np.ndarray, total_budget_ratio: float,
     """
     if not 0 < train_fraction <= 1:
         raise ValueError("train_fraction must lie in (0,1]")
-    if samples_per_class <= 0 and not 0 < total_budget_ratio <= 1:
+    if samples_per_class <= 0 and per_class_fraction <= 0 and not 0 < total_budget_ratio <= 1:
         raise ValueError("total_budget_ratio must be in (0,1]")
     rng = np.random.default_rng(seed)
     train = np.zeros_like(ground_truth, dtype=np.int64)
@@ -411,8 +412,12 @@ def budgeted_source_split(ground_truth: np.ndarray, total_budget_ratio: float,
     for class_id in [int(i) for i in np.unique(ground_truth) if i > 0]:
         coordinates = np.argwhere(ground_truth == class_id)
         rng.shuffle(coordinates)
-        budget = min(len(coordinates), (samples_per_class if samples_per_class > 0
-                         else max(1, int(round(len(coordinates)*total_budget_ratio)))))
+        if per_class_fraction > 0.0:
+            budget = max(2, int(round(len(coordinates) * per_class_fraction)))
+            budget = min(len(coordinates), budget)
+        else:
+            budget = min(len(coordinates), (samples_per_class if samples_per_class > 0
+                             else max(1, int(round(len(coordinates)*total_budget_ratio)))))
         # Two distinct samples are needed for a source validation split.
         if budget < 2:
             raise ValueError(f"class {class_id}: source label budget {budget} is too small for "
