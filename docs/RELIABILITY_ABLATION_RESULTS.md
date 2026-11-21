@@ -1969,3 +1969,14 @@ L_s = 源CE + PRAT + 光谱辅助；L_a = CCA + CORAL + LMMD；L_t = 伪标签 +
 - YRD 表现尚可（78.8），弱类为 idx1（54.2）与 idx4（38.9）；
 - SHHZ 表现差（54.0），第 3 类召回仅 21.9，且 config 使用 2% 源标签（`source_train_ratio: 0.02`）、
   100 epochs；属于跨城市（Shanghai→Hangzhou）大域偏移场景，当前通用配置明显不足。
+
+## 11.3 Pavia patch 5（center=3，2 seed，2026-11-21）
+
+| seed | 基座 OA | 融合 OA | 基线融合 |
+|---|---:|---:|---:|
+| 1237 | 87.03 | 88.57 | 88.73（−0.16） |
+| 1239 | 73.29 | 89.14 | 88.95（+0.19） |
+| 2-seed 均值 | — | **88.86** | 88.84（+0.02，噪声） |
+
+**结论**：Pavia patch 5 无实质收益（均值 +0.02）；seed1239 融合略升但基座跌到 73.29，训练不稳定。
+Pavia 保持 patch 7。`PATCH_SIZE_OVERRIDE=5 ABL_POOL_CENTER_SIZE=3` 可复现。
