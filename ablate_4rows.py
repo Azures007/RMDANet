@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "core"))
 import trainer
 
-DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK", "yrd": "YRD_extract/YRD"}
+DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK",
+               "yrd": "YRD_extract/YRD", "shanghai_hangzhou": "Shanghai_Hangzhou"}
 PAVIA_DATA = os.environ.get(
     "PAVIA_DATA_ROOT",
     "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets",

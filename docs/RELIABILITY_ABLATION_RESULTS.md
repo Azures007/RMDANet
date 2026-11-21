@@ -1952,3 +1952,20 @@ L_s = 源CE + PRAT + 光谱辅助；L_a = CCA + CORAL + LMMD；L_t = 伪标签 +
 **结论**：把训练配置对齐 MTLDA（9×9 patch、60 epochs）并不能提升 RMDANet；
 如果 MTLDA 的 93.61% 成立，其优势不来自这两个配置，而来自其**网络/训练范式**（或协议差异）。
 `PATCH_SIZE_OVERRIDE` / `EPOCHS_OVERRIDE` 保留为 env（默认关）。
+
+## 11.2 YRD / Shanghai-Hangzhou 单 seed 结果（通用管线，2026-11-21）
+
+配置：与 Houston/HyRANK 相同的通用训练参数（`--abl-drse 1 --abl-prat 1 --abl-pool guided
+--abl-fusion bidirectional --abl-rtml 1`），数据集自带 config；无 Pavia 专属后处理/光谱头；
+单 seed=1237；全像元 + 自适应平滑（两数据集 config 未给 gsd_m，σ=0）；目标 GT 仅评估使用。
+
+| 数据集 | OA | AA | Kappa | 逐类召回 |
+|---|---:|---:|---:|---|
+| **YRD**（yrd_nc12→yrd_nc13，7 类） | **78.80** | 80.97 | 0.7036 | [96.9, 54.2, 99.4, 97.7, **38.9**, 79.6, 100.0] |
+| **Shanghai-Hangzhou**（Shanghai→Hangzhou，3 类） | **54.03** | 60.64 | 0.2405 | [100.0, 60.0, **21.9**] |
+
+说明：
+- 两数据集均使用通用管线，未启用 Pavia 专属的 MS→S2 光谱头融合；
+- YRD 表现尚可（78.8），弱类为 idx1（54.2）与 idx4（38.9）；
+- SHHZ 表现差（54.0），第 3 类召回仅 21.9，且 config 使用 2% 源标签（`source_train_ratio: 0.02`）、
+  100 epochs；属于跨城市（Shanghai→Hangzhou）大域偏移场景，当前通用配置明显不足。
