@@ -1837,6 +1837,24 @@ def run_epoch(
                         tcd_term = supcon_loss(_feat, _tcd_label,
                                                temperature=float(os.environ.get("TCD_TEMP", "0.1")))
                         _tcd_w = float(os.environ.get("TCD_W", "0.2")) * _tcd_prog
+            _fixmatch_w = 0.0
+            fixmatch_term = source_loss.new_tensor(0.0)
+            _fm_strong = locals().get("strong_target_output")
+            _fm_teacher = locals().get("teacher_probability")
+            _fm_batch = locals().get("reliability_batch")
+            if (os.environ.get("FIXMATCH", "0").strip() == "1"
+                    and _fm_strong is not None and _fm_teacher is not None and _fm_batch is not None):
+                _fm_thr = float(os.environ.get("FIXMATCH_THR", "0.95"))
+                with torch.no_grad():
+                    _fm_conf = _fm_teacher.max(1).values
+                    _fm_mask = (_fm_conf >= _fm_thr) & _fm_batch.stable_mask
+                    if _fm_mask.sum() < 8:
+                        _fm_mask = (_fm_conf >= max(0.8, _fm_thr - 0.1)) & _fm_batch.stable_mask
+                if int(_fm_mask.sum()) >= 8:
+                    _fm_logits = _fm_strong.logits.float()
+                    fixmatch_term = F.cross_entropy(
+                        _fm_logits[_fm_mask], _fm_batch.labels[_fm_mask].long())
+                    _fixmatch_w = float(os.environ.get("FIXMATCH_W", "0.5")) * pseudo_ramp
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1853,6 +1871,7 @@ def run_epoch(
                 + _supcon_w * supcon_term
                 + _bnm_w * bnm_term
                 + _tcd_w * tcd_term
+                + _fixmatch_w * fixmatch_term
             )
 
             # Paper-level four-family view (logging only; total_loss above is
@@ -1922,6 +1941,7 @@ def run_epoch(
 
         batch_values = {
             "loss": total_loss.detach(),
+                "fixmatch": fixmatch_term.detach(),
             "sup": source_loss.detach(),
             "style_sup": styled_supervision.detach(),
             "pseudo": pseudo_loss.detach(),
