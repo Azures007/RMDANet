@@ -1911,6 +1911,37 @@ def run_epoch(
                               "a", encoding="utf-8") as _gf:
                         import json as _json
                         _gf.write(_json.dumps(_rec) + "\n")
+            # ---- alignment gradient-magnitude matching (GradNorm-style, env gated) ----
+            _gm_scale = 1.0
+            if (os.environ.get("ALIGN_GRADMATCH", "0").strip() == "1"
+                    and target_adaptation and epoch >= 10
+                    and (batches % max(1, int(os.environ.get("ALIGN_GM_EVERY", "10"))) == 0)):
+                global _GM_STATE
+                try:
+                    _GM_STATE
+                except NameError:
+                    _GM_STATE = {}
+                if _GM_STATE.get("epoch") != epoch:
+                    _GM_STATE = {"epoch": epoch, "scale": 1.0}
+                _g_s = (source_loss
+                        + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
+                        + args.lambda_spectral_aux * spectral_aux)
+                _g_a = (cca_lambda * cca_loss
+                        + effective_coral_lambda * coral_term
+                        + effective_lmmd_lambda * lmmd_term)
+                _prm = [q for q in student.parameters() if q.requires_grad]
+                _norms = {}
+                for _nm, _gl in (("s", _g_s), ("a", _g_a)):
+                    student.zero_grad(set_to_none=True)
+                    if torch.is_tensor(_gl) and _gl.requires_grad:
+                        torch.autograd.backward(_gl, retain_graph=True)
+                    _norms[_nm] = float(sum(float(q.grad.norm()) ** 2
+                                            for q in _prm if q.grad is not None) ** 0.5)
+                student.zero_grad(set_to_none=True)
+                if _norms["a"] > 0.0:
+                    _cap = float(os.environ.get("ALIGN_GM_CAP", "4"))
+                    _GM_STATE["scale"] = max(1.0, min(_cap, _norms["s"] / _norms["a"]))
+                _gm_scale = float(_GM_STATE.get("scale", 1.0))
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1919,9 +1950,9 @@ def run_epoch(
                 + args.lambda_source_metric * metric_loss
                 + (args.lambda_style_pair if args.use_prat else 0.0) * pair_loss
                 + args.lambda_scale_mi * scale_mi
-                + effective_coral_lambda * coral_term
-                + effective_lmmd_lambda * lmmd_term
-                + cca_lambda * cca_loss
+                + _gm_scale * effective_coral_lambda * coral_term
+                + _gm_scale * effective_lmmd_lambda * lmmd_term
+                + _gm_scale * cca_lambda * cca_loss
                 + pseudo_ramp * args.lambda_pseudo * pseudo_loss
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
                 + _supcon_w * supcon_term
@@ -1997,6 +2028,7 @@ def run_epoch(
 
         batch_values = {
             "loss": total_loss.detach(),
+                "align_gm_scale": torch.tensor(float(_gm_scale)),
                 "fixmatch": fixmatch_term.detach(),
             "sup": source_loss.detach(),
             "style_sup": styled_supervision.detach(),
