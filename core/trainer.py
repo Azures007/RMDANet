@@ -1030,6 +1030,18 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             stratified_fraction=args.target_sampling_stratified_fraction,
         )
         target_coordinates = target_coordinates_all[subset]
+    _distill_path = os.environ.get("DISTILL_TEACHER", "").strip()
+    if _distill_path:
+        import numpy as _np
+        _dd = _np.load(_distill_path)
+        _cmap = {tuple(_c): _i for _i, _c in enumerate(_dd["coords"].tolist())}
+        _rows = [_cmap.get(tuple(_c), -1) for _c in target_coordinates.tolist()]
+        _arr = _np.zeros((len(_rows), _dd["probs"].shape[1]), dtype=_np.float32)
+        _vk = _np.array(_rows) >= 0
+        _arr[_vk] = _dd["probs"][_np.array(_rows)[_vk]]
+        args._distill_prob = torch.from_numpy(_arr)
+        args._distill_valid = torch.from_numpy(_arr.sum(1) > 0)
+        print(f"[DISTILL] teacher loaded {_distill_path} matched={int(_vk.sum())}/{len(_rows)}")
     _spec_path = os.environ.get("SPEC_TEACHER", "").strip()
     if _spec_path:
         import numpy as _np
@@ -1778,6 +1790,20 @@ def run_epoch(
                         tcd_term = supcon_loss(_feat, _tcd_label,
                                                temperature=float(os.environ.get("TCD_TEMP", "0.1")))
                         _tcd_w = float(os.environ.get("TCD_W", "0.2")) * _tcd_prog
+            _distill_w = 0.0
+            distill_term = source_loss.new_tensor(0.0)
+            if (os.environ.get("DISTILL_TEACHER", "").strip()
+                    and getattr(args, "_distill_prob", None) is not None
+                    and target_output is not None):
+                _dp = args._distill_prob.to(device)
+                _dv = args._distill_valid.to(device)
+                _idx = target_ids.long()
+                _tprob = _dp[_idx] * _dv[_idx].float().unsqueeze(1)
+                _valid = _dv[_idx]
+                if int(_valid.sum()) > 0:
+                    _slog = F.log_softmax(target_output.logits.float(), dim=1)
+                    distill_term = -(_tprob[_valid].detach() * _slog[_valid]).sum(1).mean()
+                    _distill_w = float(os.environ.get("DISTILL_W", "0.5")) * pseudo_ramp
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1794,6 +1820,7 @@ def run_epoch(
                 + _supcon_w * supcon_term
                 + _bnm_w * bnm_term
                 + _tcd_w * tcd_term
+                + _distill_w * distill_term
             )
 
             # Paper-level four-family view (logging only; total_loss above is
@@ -1863,6 +1890,7 @@ def run_epoch(
 
         batch_values = {
             "loss": total_loss.detach(),
+                "distill": distill_term.detach(),
             "sup": source_loss.detach(),
             "style_sup": styled_supervision.detach(),
             "pseudo": pseudo_loss.detach(),
