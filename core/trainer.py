@@ -1855,6 +1855,62 @@ def run_epoch(
                     fixmatch_term = F.cross_entropy(
                         _fm_logits[_fm_mask], _fm_batch.labels[_fm_mask].long())
                     _fixmatch_w = float(os.environ.get("FIXMATCH_W", "0.5")) * pseudo_ramp
+            # ---- gradient-conflict diagnostic (record only; default OFF) ----
+            if os.environ.get("GRAD_DIAG", "0").strip() == "1":
+                global _GD_STATE
+                try:
+                    _GD_STATE
+                except NameError:
+                    _GD_STATE = {}
+                if _GD_STATE.get("epoch") != epoch:
+                    _GD_STATE = {"epoch": epoch, "batch": 0}
+                _gd_epochs = {int(v) for v in os.environ.get(
+                    "GRAD_DIAG_EPOCHS", "1,5,15,25,40,50").split(",") if v.strip()}
+                if epoch in _gd_epochs and _GD_STATE["batch"] < 3:
+                    _GD_STATE["batch"] += 1
+                    _grp_s = (source_loss
+                              + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
+                              + args.lambda_spectral_aux * spectral_aux)
+                    _grp_a = (cca_lambda * cca_loss
+                              + effective_coral_lambda * coral_term
+                              + effective_lmmd_lambda * lmmd_term)
+                    _grp_t = (pseudo_ramp * args.lambda_pseudo * pseudo_loss
+                              + pseudo_ramp * soft_lambda * teacher_losses["soft"])
+                    _params = [q for q in student.parameters() if q.requires_grad]
+                    _total = sum(int(q.numel()) for q in _params)
+                    _grads = {}
+                    for _gname, _gloss in (("s", _grp_s), ("a", _grp_a), ("t", _grp_t)):
+                        student.zero_grad(set_to_none=True)
+                        if torch.is_tensor(_gloss) and _gloss.requires_grad:
+                            torch.autograd.backward(_gloss, retain_graph=True)
+                        _parts = []
+                        for _q in _params:
+                            if _q.grad is not None:
+                                _parts.append(_q.grad.detach().flatten())
+                            else:
+                                _parts.append(torch.zeros(_q.numel(), device=_q.device))
+                        _grads[_gname] = (torch.cat(_parts) if _parts
+                                          else torch.zeros(_total, device=device))
+                    student.zero_grad(set_to_none=True)
+
+                    def _cos(x, y):
+                        return float(F.cosine_similarity(x.unsqueeze(0), y.unsqueeze(0)).item())
+
+                    _rec = {
+                        "seed": int(getattr(args, "seed", 0)), "epoch": int(epoch),
+                        "batch": int(_GD_STATE["batch"]),
+                        "cos_sa": round(_cos(_grads["s"], _grads["a"]), 4),
+                        "cos_st": round(_cos(_grads["s"], _grads["t"]), 4),
+                        "cos_at": round(_cos(_grads["a"], _grads["t"]), 4),
+                        "norm_s": round(float(_grads["s"].norm()), 5),
+                        "norm_a": round(float(_grads["a"].norm()), 5),
+                        "norm_t": round(float(_grads["t"].norm()), 5),
+                    }
+                    print(f"[grad-diag] {_rec}", flush=True)
+                    with open(f"/root/autodl-tmp/grad_diag_seed{int(getattr(args, 'seed', 0))}.jsonl",
+                              "a", encoding="utf-8") as _gf:
+                        import json as _json
+                        _gf.write(_json.dumps(_rec) + "\n")
             total_loss = (
                 source_loss
                 + mixed_aux
