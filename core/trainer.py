@@ -963,6 +963,28 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             seed=args.seed + 11,
             samples_per_class=int(getattr(args, "source_samples_per_class", 0)),
         )
+    if os.environ.get("SOURCE_CLEAN", "0").strip() == "1":
+        try:
+            import numpy as _np
+            from sklearn.neighbors import NearestNeighbors as _NN
+            _coords = _np.argwhere(source_train_gt > 0)
+            _labels = source_train_gt[_coords[:, 0], _coords[:, 1]].astype(int)
+            _X = source_scene.image[_coords[:, 0], _coords[:, 1]]
+            _nn = _NN(n_neighbors=min(6, len(_X))).fit(_X)
+            _dist, _idx = _nn.kneighbors(_X)
+            _major = []
+            for _row in _idx[:, 1:]:
+                _vals, _cnts = _np.unique(_labels[_row], return_counts=True)
+                _major.append(int(_vals[_cnts.argmax()]))
+            _major = _np.asarray(_major)
+            _bad = _np.where(_major != _labels)[0]
+            _mask = source_train_gt.copy()
+            for _i in _bad:
+                _mask[_coords[_i, 0], _coords[_i, 1]] = 0
+            source_train_gt = _mask
+            print(f"[SOURCE_CLEAN] dropped {len(_bad)}/{len(_labels)} source training samples")
+        except Exception as _exc:
+            print(f"[SOURCE_CLEAN] skipped: {_exc}")
     source_train_coordinates = coordinates_from_mask(source_train_gt > 0)
     source_validation_coordinates = coordinates_from_mask(source_validation_gt > 0)
     source_train_labels = labels_at_coordinates(source_train_gt, source_train_coordinates) - 1
@@ -1314,6 +1336,12 @@ def run_epoch(
         args.pseudo_mode != "off"
         and (refinement or epoch >= memory_update_start)
     )
+    if os.environ.get("PSEUDO_CURRICULUM", "0").strip() == "1":
+        _base_margin = float(getattr(args, "_base_pseudo_margin", args.pseudo_margin))
+        if not hasattr(args, "_base_pseudo_margin"):
+            args._base_pseudo_margin = _base_margin
+        _prog = min(1.0, max(0.0, float(epoch) / max(1, int(args.epochs))))
+        memory.pseudo_margin = _base_margin * (1.4 - 0.8 * _prog)
     pseudo_ramp = (
         0.0 if not target_adaptation else
         (1.0 if refinement else cosine_ramp(epoch, args.pseudo_start_epoch, args.pseudo_warm_epochs))
@@ -2145,6 +2173,15 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if _epoch_override:
         args.epochs = int(_epoch_override)
         print(f"[exp] epochs override -> {args.epochs}")
+    for _attr, _env in (("pseudo_min_per_class", "PSEUDO_MIN_PER_CLASS"),
+                        ("lambda_cca", "LAMBDA_CCA"),
+                        ("lambda_pseudo", "LAMBDA_PSEUDO"),
+                        ("refine_epochs", "REFINE_EPOCHS")):
+        _val = os.environ.get(_env, "").strip()
+        if _val:
+            _num = float(_val)
+            setattr(args, _attr, _num if _attr.startswith("lambda") else int(_num))
+            print(f"[exp] {_attr} override -> {getattr(args, _attr)}")
     set_seed(args.seed, args.deterministic)
     _zero_align = [k for k in ("lambda_cca", "lambda_coral", "lambda_lmmd")
                    if float(getattr(args, k, 0.0)) <= 0.0]
@@ -2516,8 +2553,13 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                     f"time={elapsed:.1f}m"
                 )
             if refine_epoch % args.eval_interval == 0 or refine_epoch == args.refine_epochs:
-                source_teacher = evaluate_source(teacher, loaders["source_validation_loader"], device)
-                source_student = evaluate_source(student, loaders["source_validation_loader"], device)
+                _val_loader = loaders["source_validation_loader"]
+                if _val_loader is None:
+                    source_teacher = 0.0
+                    source_student = 0.0
+                else:
+                    source_teacher = evaluate_source(teacher, _val_loader, device)
+                    source_student = evaluate_source(student, _val_loader, device)
                 diagnostics = memory.unsupervised_diagnostics()
                 target_consistency = target_consistency_score(
                     teacher, loaders["target_fit_loader"], device
