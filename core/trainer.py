@@ -2111,6 +2111,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError("v7.1 requires locked independent final evaluation")
     if not 0.0 < float(args.source_budget_train_fraction) <= 1.0:
         raise ValueError("source_budget_train_fraction must be in (0, 1]")
+    _epoch_override = os.environ.get("EPOCHS_OVERRIDE", "").strip()
+    if _epoch_override:
+        args.epochs = int(_epoch_override)
+        print(f"[exp] epochs override -> {args.epochs}")
     _spc_env = os.environ.get("SOURCE_SPC", "").strip()
     if _spc_env:
         args.source_samples_per_class = int(_spc_env)
