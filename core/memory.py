@@ -440,7 +440,6 @@ class ReliabilityPrototypeMemory:
     def class_conditional_alignment(
         self, target_features: torch.Tensor, temperature: float = 0.10,
         sample_weights: torch.Tensor | None = None,
-        source_prototypes: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Soft-assignment class-conditional alignment.
 
@@ -454,8 +453,7 @@ class ReliabilityPrototypeMemory:
         if not bool(self.source_valid.all().item()):
             return target_features.new_tensor(0.0)
         f = F.normalize(target_features.float(), dim=1)
-        _proto_src = self.source_prototypes if source_prototypes is None else source_prototypes
-        protos = F.normalize(_proto_src.float(), dim=1)
+        protos = F.normalize(self.source_prototypes.float(), dim=1)
         sim = f @ protos.t() / max(float(temperature), 1e-4)   # [N, C]
         soft = F.softmax(sim, dim=1)                            # [N, C]
         if sample_weights is not None:

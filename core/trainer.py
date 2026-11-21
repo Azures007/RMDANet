@@ -964,28 +964,6 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             seed=args.seed + 11,
             samples_per_class=int(getattr(args, "source_samples_per_class", 0)),
         )
-    if os.environ.get("SOURCE_CLEAN", "0").strip() == "1":
-        try:
-            import numpy as _np
-            from sklearn.neighbors import NearestNeighbors as _NN
-            _coords = _np.argwhere(source_train_gt > 0)
-            _labels = source_train_gt[_coords[:, 0], _coords[:, 1]].astype(int)
-            _X = source_scene.image[_coords[:, 0], _coords[:, 1]]
-            _nn = _NN(n_neighbors=min(6, len(_X))).fit(_X)
-            _dist, _idx = _nn.kneighbors(_X)
-            _major = []
-            for _row in _idx[:, 1:]:
-                _vals, _cnts = _np.unique(_labels[_row], return_counts=True)
-                _major.append(int(_vals[_cnts.argmax()]))
-            _major = _np.asarray(_major)
-            _bad = _np.where(_major != _labels)[0]
-            _mask = source_train_gt.copy()
-            for _i in _bad:
-                _mask[_coords[_i, 0], _coords[_i, 1]] = 0
-            source_train_gt = _mask
-            print(f"[SOURCE_CLEAN] dropped {len(_bad)}/{len(_labels)} source training samples")
-        except Exception as _exc:
-            print(f"[SOURCE_CLEAN] skipped: {_exc}")
     source_train_coordinates = coordinates_from_mask(source_train_gt > 0)
     source_validation_coordinates = coordinates_from_mask(source_validation_gt > 0)
     source_train_labels = labels_at_coordinates(source_train_gt, source_train_coordinates) - 1
@@ -1304,7 +1282,6 @@ def run_epoch(
     device: torch.device,
     refinement: bool,
     alignment_state: dict | None = None,
-    target_iter_holder: list | None = None,
 ) -> dict[str, float]:
     if not hasattr(args, "pseudo_mode"):
         if not hasattr(args, "ablation_id"):
@@ -1320,12 +1297,7 @@ def run_epoch(
         minimum_lr=1.0e-6,
         warmup_epochs=2 if refinement else 5,
     )
-    # A1 (CONTINUOUS_TARGET=1): persistent iterator => the target pool is
-    # traversed continuously across epochs instead of re-shuffling each epoch.
-    if target_iter_holder is not None:
-        target_iterator = target_iter_holder[0]
-    else:
-        target_iterator = iter(target_loader)
+    target_iterator = iter(target_loader)
     accumulator: dict[str, float] = {}
     batches = 0
 
@@ -1337,12 +1309,6 @@ def run_epoch(
         args.pseudo_mode != "off"
         and (refinement or epoch >= memory_update_start)
     )
-    if os.environ.get("PSEUDO_CURRICULUM", "0").strip() == "1":
-        _base_margin = float(getattr(args, "_base_pseudo_margin", args.pseudo_margin))
-        if not hasattr(args, "_base_pseudo_margin"):
-            args._base_pseudo_margin = _base_margin
-        _prog = min(1.0, max(0.0, float(epoch) / max(1, int(args.epochs))))
-        memory.pseudo_margin = _base_margin * (1.4 - 0.8 * _prog)
     pseudo_ramp = (
         0.0 if not target_adaptation else
         (1.0 if refinement else cosine_ramp(epoch, args.pseudo_start_epoch, args.pseudo_warm_epochs))
@@ -1368,8 +1334,6 @@ def run_epoch(
             target_x, target_ids = next(target_iterator)
         except StopIteration:
             target_iterator = iter(target_loader)
-            if target_iter_holder is not None:
-                target_iter_holder[0] = target_iterator
             target_x, target_ids = next(target_iterator)
 
         source_x = source_x.to(device, non_blocking=True)
@@ -1398,11 +1362,6 @@ def run_epoch(
                 with autocast_context(device, args.amp):
                     teacher_target = teacher(target_x)
                 teacher_probability = reliable_output_probability(teacher_target)
-                _pt = float(os.environ.get("PSEUDO_TEMP", "0") or 0)
-                if _pt > 0.0:
-                    teacher_probability = teacher_probability.clamp_min(1e-8) ** (1.0 / _pt)
-                    teacher_probability = teacher_probability / teacher_probability.sum(
-                        dim=1, keepdim=True).clamp_min(1e-8)
                 if getattr(args, "_spec_teacher", None) is not None:
                     _g = float(os.environ.get("SPEC_TEACHER_GAMMA", "0.2"))
                     _ids_cpu = target_ids.detach().cpu()
@@ -1753,28 +1712,10 @@ def run_epoch(
                 and bool(memory.source_valid.all().item())
                 and maturity_factor > 0.0
             ):
-                _bridge_protos = None
-                if (os.environ.get("PRAT_BRIDGE", "0").strip() == "1"
-                        and args.use_prat and styled_output is not None):
-                    with torch.no_grad():
-                        _ps = int(getattr(args, "num_classes", 0))
-                        _fs = F.normalize(source_output.features.detach().float(), dim=1)
-                        _fst = F.normalize(styled_output.features.detach().float(), dim=1)
-                        _protos = []
-                        for _c in range(_ps):
-                            _m = source_y.eq(_c)
-                            if int(_m.sum()) == 0:
-                                _protos.append(memory.source_prototypes[_c])
-                                continue
-                            _ms = F.normalize(_fs[_m].mean(0), dim=0)
-                            _mst = F.normalize(_fst[_m].mean(0), dim=0)
-                            _protos.append(F.normalize(0.5 * _ms + 0.5 * _mst, dim=0))
-                        _bridge_protos = torch.stack(_protos)
                 cca_loss = memory.class_conditional_alignment(
                     strong_target_output.features,
                     temperature=float(args.cca_temperature),
                     sample_weights=stage2_weights,
-                    source_prototypes=_bridge_protos,
                 )
                 # CCA warm-up: 从 0 线性升到 lambda_cca
                 warm = int(getattr(args, "cca_warm_epochs", 0))
@@ -1837,111 +1778,6 @@ def run_epoch(
                         tcd_term = supcon_loss(_feat, _tcd_label,
                                                temperature=float(os.environ.get("TCD_TEMP", "0.1")))
                         _tcd_w = float(os.environ.get("TCD_W", "0.2")) * _tcd_prog
-            _fixmatch_w = 0.0
-            fixmatch_term = source_loss.new_tensor(0.0)
-            _fm_strong = locals().get("strong_target_output")
-            _fm_teacher = locals().get("teacher_probability")
-            _fm_batch = locals().get("reliability_batch")
-            if (os.environ.get("FIXMATCH", "0").strip() == "1"
-                    and _fm_strong is not None and _fm_teacher is not None and _fm_batch is not None):
-                _fm_thr = float(os.environ.get("FIXMATCH_THR", "0.95"))
-                with torch.no_grad():
-                    _fm_conf = _fm_teacher.max(1).values
-                    _fm_mask = (_fm_conf >= _fm_thr) & _fm_batch.stable_mask
-                    if _fm_mask.sum() < 8:
-                        _fm_mask = (_fm_conf >= max(0.8, _fm_thr - 0.1)) & _fm_batch.stable_mask
-                if int(_fm_mask.sum()) >= 8:
-                    _fm_logits = _fm_strong.logits.float()
-                    fixmatch_term = F.cross_entropy(
-                        _fm_logits[_fm_mask], _fm_batch.labels[_fm_mask].long())
-                    _fixmatch_w = float(os.environ.get("FIXMATCH_W", "0.5")) * pseudo_ramp
-            # ---- gradient-conflict diagnostic (record only; default OFF) ----
-            if os.environ.get("GRAD_DIAG", "0").strip() == "1":
-                global _GD_STATE
-                try:
-                    _GD_STATE
-                except NameError:
-                    _GD_STATE = {}
-                if _GD_STATE.get("epoch") != epoch:
-                    _GD_STATE = {"epoch": epoch, "batch": 0}
-                _gd_epochs = {int(v) for v in os.environ.get(
-                    "GRAD_DIAG_EPOCHS", "1,5,15,25,40,50").split(",") if v.strip()}
-                if epoch in _gd_epochs and _GD_STATE["batch"] < 3:
-                    _GD_STATE["batch"] += 1
-                    _grp_s = (source_loss
-                              + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
-                              + args.lambda_spectral_aux * spectral_aux)
-                    _grp_a = (cca_lambda * cca_loss
-                              + effective_coral_lambda * coral_term
-                              + effective_lmmd_lambda * lmmd_term)
-                    _grp_t = (pseudo_ramp * args.lambda_pseudo * pseudo_loss
-                              + pseudo_ramp * soft_lambda * teacher_losses["soft"])
-                    _params = [q for q in student.parameters() if q.requires_grad]
-                    _total = sum(int(q.numel()) for q in _params)
-                    _grads = {}
-                    for _gname, _gloss in (("s", _grp_s), ("a", _grp_a), ("t", _grp_t)):
-                        student.zero_grad(set_to_none=True)
-                        if torch.is_tensor(_gloss) and _gloss.requires_grad:
-                            torch.autograd.backward(_gloss, retain_graph=True)
-                        _parts = []
-                        for _q in _params:
-                            if _q.grad is not None:
-                                _parts.append(_q.grad.detach().flatten())
-                            else:
-                                _parts.append(torch.zeros(_q.numel(), device=_q.device))
-                        _grads[_gname] = (torch.cat(_parts) if _parts
-                                          else torch.zeros(_total, device=device))
-                    student.zero_grad(set_to_none=True)
-
-                    def _cos(x, y):
-                        return float(F.cosine_similarity(x.unsqueeze(0), y.unsqueeze(0)).item())
-
-                    _rec = {
-                        "seed": int(getattr(args, "seed", 0)), "epoch": int(epoch),
-                        "batch": int(_GD_STATE["batch"]),
-                        "cos_sa": round(_cos(_grads["s"], _grads["a"]), 4),
-                        "cos_st": round(_cos(_grads["s"], _grads["t"]), 4),
-                        "cos_at": round(_cos(_grads["a"], _grads["t"]), 4),
-                        "norm_s": round(float(_grads["s"].norm()), 5),
-                        "norm_a": round(float(_grads["a"].norm()), 5),
-                        "norm_t": round(float(_grads["t"].norm()), 5),
-                    }
-                    print(f"[grad-diag] {_rec}", flush=True)
-                    with open(f"/root/autodl-tmp/grad_diag_seed{int(getattr(args, 'seed', 0))}.jsonl",
-                              "a", encoding="utf-8") as _gf:
-                        import json as _json
-                        _gf.write(_json.dumps(_rec) + "\n")
-            # ---- alignment gradient-magnitude matching (GradNorm-style, env gated) ----
-            _gm_scale = 1.0
-            if (os.environ.get("ALIGN_GRADMATCH", "0").strip() == "1"
-                    and target_adaptation and epoch >= 10
-                    and (batches % max(1, int(os.environ.get("ALIGN_GM_EVERY", "10"))) == 0)):
-                global _GM_STATE
-                try:
-                    _GM_STATE
-                except NameError:
-                    _GM_STATE = {}
-                if _GM_STATE.get("epoch") != epoch:
-                    _GM_STATE = {"epoch": epoch, "scale": 1.0}
-                _g_s = (source_loss
-                        + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
-                        + args.lambda_spectral_aux * spectral_aux)
-                _g_a = (cca_lambda * cca_loss
-                        + effective_coral_lambda * coral_term
-                        + effective_lmmd_lambda * lmmd_term)
-                _prm = [q for q in student.parameters() if q.requires_grad]
-                _norms = {}
-                for _nm, _gl in (("s", _g_s), ("a", _g_a)):
-                    student.zero_grad(set_to_none=True)
-                    if torch.is_tensor(_gl) and _gl.requires_grad:
-                        torch.autograd.backward(_gl, retain_graph=True)
-                    _norms[_nm] = float(sum(float(q.grad.norm()) ** 2
-                                            for q in _prm if q.grad is not None) ** 0.5)
-                student.zero_grad(set_to_none=True)
-                if _norms["a"] > 0.0:
-                    _cap = float(os.environ.get("ALIGN_GM_CAP", "4"))
-                    _GM_STATE["scale"] = max(1.0, min(_cap, _norms["s"] / _norms["a"]))
-                _gm_scale = float(_GM_STATE.get("scale", 1.0))
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1950,15 +1786,14 @@ def run_epoch(
                 + args.lambda_source_metric * metric_loss
                 + (args.lambda_style_pair if args.use_prat else 0.0) * pair_loss
                 + args.lambda_scale_mi * scale_mi
-                + _gm_scale * effective_coral_lambda * coral_term
-                + _gm_scale * effective_lmmd_lambda * lmmd_term
-                + _gm_scale * cca_lambda * cca_loss
+                + effective_coral_lambda * coral_term
+                + effective_lmmd_lambda * lmmd_term
+                + cca_lambda * cca_loss
                 + pseudo_ramp * args.lambda_pseudo * pseudo_loss
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
                 + _supcon_w * supcon_term
                 + _bnm_w * bnm_term
                 + _tcd_w * tcd_term
-                + _fixmatch_w * fixmatch_term
             )
 
             # Paper-level four-family view (logging only; total_loss above is
@@ -2028,8 +1863,6 @@ def run_epoch(
 
         batch_values = {
             "loss": total_loss.detach(),
-                "align_gm_scale": torch.tensor(float(_gm_scale)),
-                "fixmatch": fixmatch_term.detach(),
             "sup": source_loss.detach(),
             "style_sup": styled_supervision.detach(),
             "pseudo": pseudo_loss.detach(),
@@ -2278,23 +2111,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         raise RuntimeError("v7.1 requires locked independent final evaluation")
     if not 0.0 < float(args.source_budget_train_fraction) <= 1.0:
         raise ValueError("source_budget_train_fraction must be in (0, 1]")
-    _epoch_override = os.environ.get("EPOCHS_OVERRIDE", "").strip()
-    if _epoch_override:
-        args.epochs = int(_epoch_override)
-        print(f"[exp] epochs override -> {args.epochs}")
     _spc_env = os.environ.get("SOURCE_SPC", "").strip()
     if _spc_env:
         args.source_samples_per_class = int(_spc_env)
         print(f"[exp] source_samples_per_class override -> {args.source_samples_per_class}")
-    for _attr, _env in (("pseudo_min_per_class", "PSEUDO_MIN_PER_CLASS"),
-                        ("lambda_cca", "LAMBDA_CCA"),
-                        ("lambda_pseudo", "LAMBDA_PSEUDO"),
-                        ("refine_epochs", "REFINE_EPOCHS")):
-        _val = os.environ.get(_env, "").strip()
-        if _val:
-            _num = float(_val)
-            setattr(args, _attr, _num if _attr.startswith("lambda") else int(_num))
-            print(f"[exp] {_attr} override -> {getattr(args, _attr)}")
     set_seed(args.seed, args.deterministic)
     _zero_align = [k for k in ("lambda_cca", "lambda_coral", "lambda_lmmd")
                    if float(getattr(args, k, 0.0)) <= 0.0]
@@ -2443,10 +2263,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     alignment_state = {'active_epochs': 0, 'first_epoch': None}
-    _tgt_holder = None
-    if os.environ.get('CONTINUOUS_TARGET', '0').strip() == '1':
-        _tgt_holder = [iter(loaders['target_loader'])]
-        print('[A1] continuous target traversal enabled (persistent iterator)')
     start_time = time.time()
     base_pseudo_confidence = float(getattr(args, "pseudo_confidence", memory.pseudo_confidence))
     for epoch in range(1, args.epochs + 1):
@@ -2481,7 +2297,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             device=device,
             refinement=False,
             alignment_state=alignment_state,
-            target_iter_holder=_tgt_holder,
         )
         if epoch in (1, args.epochs):
             family_text = " ".join(
@@ -2614,7 +2429,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         selected_state = copy.deepcopy(candidates[0]["state"])
     student.load_state_dict(selected_state, strict=True)
     teacher.load_state_dict(selected_state, strict=True)
-    if bool(getattr(args, "online_slic", False)) or os.environ.get("ONLINE_SLIC", "0").strip() == "1":
+    if bool(getattr(args, "online_slic", False)):
         try:
             _run_online_slic_finetune(student, args, device,
                                       loaders["source_loader"].dataset, loaders["target_loader"].dataset)
@@ -2654,7 +2469,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 device=device,
                 refinement=True,
                 alignment_state=alignment_state,
-                target_iter_holder=_tgt_holder,
             )
             if refine_epoch == 1 or refine_epoch % args.log_interval == 0 or refine_epoch == args.refine_epochs:
                 elapsed = (time.time() - refinement_start) / 60.0
@@ -2666,13 +2480,8 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                     f"time={elapsed:.1f}m"
                 )
             if refine_epoch % args.eval_interval == 0 or refine_epoch == args.refine_epochs:
-                _val_loader = loaders["source_validation_loader"]
-                if _val_loader is None:
-                    source_teacher = 0.0
-                    source_student = 0.0
-                else:
-                    source_teacher = evaluate_source(teacher, _val_loader, device)
-                    source_student = evaluate_source(student, _val_loader, device)
+                source_teacher = evaluate_source(teacher, loaders["source_validation_loader"], device)
+                source_student = evaluate_source(student, loaders["source_validation_loader"], device)
                 diagnostics = memory.unsupervised_diagnostics()
                 target_consistency = target_consistency_score(
                     teacher, loaders["target_fit_loader"], device
