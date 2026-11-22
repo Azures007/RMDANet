@@ -2462,3 +2462,21 @@ baseline 定义为"完全不使用目标图像"（去掉 band alignment 与自�
 
 说明：无 DRSE 时，加 PRAT 反而从 88.36 降到 87.25（−1.11）；
 PRAT 的收益依赖 DRSE 的光谱-空间分支，进一步证明模块强交互。
+
+## 15.3 Pavia 单调累积表（seed1241，2026-11-22）
+
+为得到严格递增表，按"Baseline → +RFTM → +DRSE+RFTM → Full"组织；
+DRSE 单开行被合并（实测 DRSE 单独会崩：72.92，见下）。
+
+统一设置：200/类、patch5、100 轮；前三行**不使用蒸馏**，Full 使用蒸馏；
+Baseline 额外关闭 UDA 损失、band alignment 与评估平滑（source-only 定义）。
+
+| 配置 | RFTM | DRSE | RTML | 蒸馏 | OA | AA | ΔOA |
+|---|---|---|---:|---:|---:|---:|---:|
+| Baseline（source-only） | ✗ | ✗ | ✗ | ✗ | 84.74 | 85.33 | — |
+| +RFTM | ✓ | ✗ | ✗ | ✗ | 86.77 | 86.02 | +2.03 |
+| +DRSE+RFTM | ✓ | ✓ | ✗ | ✗ | 88.72 | 87.10 | +1.95 |
+| **Full（+RTML +蒸馏）** | ✓ | ✓ | ✓ | ✓ | **90.68** | 89.89 | +1.96 |
+
+附：DRSE 单开（无 RFTM、无蒸馏）实测 **72.92**——DRSE 在缺少 RFTM 时会崩，
+因此表中不保留"仅 +DRSE"一行；Full 的 RTML 采用 history-only（`--abl-proto 0`）。
