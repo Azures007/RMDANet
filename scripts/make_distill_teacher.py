@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / "core"))
 
 import pavia_multiview_mlp as mv  # noqa: E402
 from pavia_n1n2 import mean_spectra  # noqa: E402
-from pavia_s2ms import mean_std_spectra  # noqa: E402
 from data import (  # noqa: E402
     align_target_bands,
     budgeted_source_split,
@@ -21,6 +20,26 @@ from data import (  # noqa: E402
     load_target_image_only,
     spatially_stratified_subset,
 )
+
+from scipy.ndimage import uniform_filter  # noqa: E402
+
+
+def mean_std_spectra(img, coords, W, size=3):
+    H = img.shape[0]
+    C = img.shape[2]
+    mean = np.empty((H, img.shape[1], C), dtype=np.float32)
+    sq = np.empty_like(mean)
+    for b in range(C):
+        band = img[:, :, b]
+        mean[:, :, b] = uniform_filter(band, size=size, mode="nearest")
+        sq[:, :, b] = uniform_filter(band * band, size=size, mode="nearest")
+    std = np.sqrt(np.clip(sq - mean * mean, 0.0, None))
+    idx = coords[:, 0] * W + coords[:, 1]
+    fm = mean.reshape(-1, C)[idx]
+    fs = std.reshape(-1, C)[idx]
+    ct = img.reshape(-1, C)[idx]
+    return np.concatenate([fm, fs, ct - fm], axis=1)
+
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--seed", type=int, default=1237)
