@@ -67,9 +67,6 @@ C = int(t.num_classes)
 valid = np.linalg.norm(aligned, axis=-1) > 0
 coords = np.argwhere(valid)
 H, W = aligned.shape[:2]
-gt = load_target_ground_truth_only(t.data_path, t.target_name, t.num_classes)
-gtl = gt[coords[:, 0], coords[:, 1]].astype(np.int64) - 1
-msk = gtl >= 0
 logits = ps.infer_logits(m, aligned, coords, t.patch_size).numpy()
 prob = F.softmax(torch.from_numpy(logits), 1).numpy()
 _sigma = ps.adaptive_sigma(t)
@@ -95,6 +92,10 @@ p_s2 = mv.train_mlp_multi(s2s, sl, s2t, C)
 
 p1 = 0.6 * base + 0.4 * p_ms
 p = 0.8 * p1 + 0.2 * p_s2
+# Target GT is opened only now, after all probabilities are frozen, for scoring.
+gt = load_target_ground_truth_only(t.data_path, t.target_name, t.num_classes)
+gtl = gt[coords[:, 0], coords[:, 1]].astype(np.int64) - 1
+msk = gtl >= 0
 oa, aa, rec = ps.metrics(p, gtl, msk, C)
 row = {"seed": a.seed, "spc": a.spc, "method": "seq_MS04_S202", "oa": round(oa, 2),
        "aa": round(aa, 2), "per_class": [round(r, 1) for r in rec]}

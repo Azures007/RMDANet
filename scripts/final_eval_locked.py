@@ -173,13 +173,10 @@ def main():
     if args.sliding:
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from eval_prior_calib import em_target_prior,metrics_from_confusion
-        # 18.3 fix: predict/filter ALL valid pixels (label-free); GT only for metrics.
-        gt=load_target_ground_truth_only(t.data_path,t.target_name,t.num_classes)
+        # Strict order: ALL valid pixels are predicted first (label-free);
+        # target GT is opened only below, right before metrics.
         valid=np.isfinite(aligned).all(axis=-1)&(np.linalg.norm(aligned,axis=-1)>0)
         coordinates=coordinates_from_mask(valid)
-        gt_at_coords=labels_at_coordinates(gt,coordinates)
-        labeled_mask=gt_at_coords>0
-        labels_np=(gt_at_coords[labeled_mask]-1)
         slab=dict(pavia=(2,1.0),houston=(2,1.5),hyrank=(1,1.5))
         _key=str(getattr(t,'dataset','') or '').lower()
         _d_radius,_d_temp=slab.get(_key,(1,1.0))
@@ -482,6 +479,11 @@ def main():
             mm_enabled = bool(_mm_cfg)
         else:
             mm_enabled = False
+        # Target GT is opened here, after every prediction is frozen, for scoring only.
+        gt = load_target_ground_truth_only(t.data_path, t.target_name, t.num_classes)
+        gt_at_coords = labels_at_coordinates(gt, coordinates)
+        labeled_mask = gt_at_coords > 0
+        labels_np = (gt_at_coords[labeled_mask] - 1)
         if mm_enabled:
             eta = float(os.environ.get("MM_ETA", str(getattr(t, "eval_mm_eta", 0.5))))
             iters = int(os.environ.get("MM_ITERS", str(getattr(t, "eval_mm_iters", 20))))
