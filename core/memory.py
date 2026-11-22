@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import math
 from dataclasses import dataclass
 
@@ -78,9 +76,6 @@ class ReliabilityPrototypeMemory:
         self.reliability_weighted_prototype_update = bool(
             reliability_weighted_prototype_update
         )
-        _anchor_mode = os.environ.get("ANCHOR_MODE", "").strip().lower()
-        if _anchor_mode in ("fixed", "adaptive"):
-            adaptive_anchor = (_anchor_mode == "adaptive")
         self.adaptive_anchor = bool(adaptive_anchor)
         self.strict_class_balance_strength = float(min(max(strict_class_balance_strength, 0.0), 1.0))
         self.collapse_guard = bool(collapse_guard)
@@ -183,44 +178,12 @@ class ReliabilityPrototypeMemory:
         features = F.normalize(features.detach().float(), dim=1)
         labels = labels.detach().long()
         # P4: high-confidence filter before prototype update (no target labels).
-        threshold = float(os.environ.get("P4_FILTER", "0.98"))
+        threshold = 0.98
         if logits is not None and threshold > 0.0:
             probabilities = F.softmax(logits.detach().float(), dim=1)
             confidence, prediction = probabilities.max(dim=1)
             _tvec = torch.full_like(confidence, threshold)
-            _tmap_env = os.environ.get("P4_FILTER_MAP", "").strip()
-            if _tmap_env:
-                for _pair in _tmap_env.split(","):
-                    _pair = _pair.strip()
-                    if not _pair:
-                        continue
-                    _k, _v = _pair.split(":")
-                    _tvec = torch.where(labels.eq(int(_k)), torch.full_like(confidence, float(_v)), _tvec)
             keep = prediction.eq(labels) & confidence.ge(_tvec)
-            if os.environ.get("P4_STATS", "0").strip() == "1":
-                with torch.no_grad():
-                    _ncls = self.num_classes
-                    _occ = torch.bincount(labels, minlength=_ncls).float()
-                    _corr = torch.bincount(labels[prediction.eq(labels)], minlength=_ncls).float()
-                    _pass = torch.bincount(labels[keep], minlength=_ncls).float()
-                    _st = getattr(self, "_p4_stats", None)
-                    if _st is None:
-                        _st = {"calls": 0, "occ": torch.zeros(_ncls), "corr": torch.zeros(_ncls),
-                               "pass": torch.zeros(_ncls)}
-                    _st["calls"] += 1
-                    _st["occ"] += _occ.cpu()
-                    _st["corr"] += _corr.cpu()
-                    _st["pass"] += _pass.cpu()
-                    self._p4_stats = _st
-                    if _st["calls"] % 200 == 0:
-                        _occ_m = (_st["occ"] / _st["calls"]).tolist()
-                        _corr_m = (_st["corr"] / _st["calls"]).tolist()
-                        _pass_m = (_st["pass"] / _st["calls"]).tolist()
-                        print("[P4-STATS] calls=%d occ=%s corr=%s pass=%s" % (
-                            _st["calls"],
-                            [round(v, 1) for v in _occ_m],
-                            [round(v, 1) for v in _corr_m],
-                            [round(v, 1) for v in _pass_m]), flush=True)
             if not bool(keep.any()):
                 return
             features = features[keep]
@@ -234,7 +197,7 @@ class ReliabilityPrototypeMemory:
                 self.source_prototypes[class_id] = prototype
                 self.source_valid[class_id] = True
             else:
-                momentum = float(os.environ.get("P4_MOMENTUM", str(self.source_prototype_momentum)))
+                momentum = float(self.source_prototype_momentum)
                 momentum = min(max(momentum, 0.0), 0.999)
                 updated = (
                     momentum * self.source_prototypes[class_id]
@@ -397,9 +360,6 @@ class ReliabilityPrototypeMemory:
         coef = 0.030 + 0.020 * s
         lo = -0.015 + 0.010 * s
         hi = 0.040 + 0.030 * s
-        if os.environ.get("BOUNDED_CLASS_FLOOR", "0").strip() == "1":
-            lo = -0.05
-            hi = 0.05
         thresholds = self.pseudo_confidence + coef * torch.tanh(relative)
         return thresholds.clamp(self.pseudo_confidence + lo, self.pseudo_confidence + hi)
 
@@ -460,26 +420,6 @@ class ReliabilityPrototypeMemory:
             weight = sample_weights.float().clamp_min(0.0).view(-1, 1)
             soft = soft * weight
         tgt_protos = soft.t() @ f                               # [C, D]
-        if os.environ.get("CCA_DIAG", "0").strip() == "1":
-            with torch.no_grad():
-                assignment = soft.argmax(dim=1)
-                counts = torch.bincount(assignment, minlength=self.num_classes)
-                state = getattr(self, "_cca_diag_state", None)
-                if state is None:
-                    state = {"steps": 0,
-                             "classes": torch.zeros(self.num_classes, device=counts.device),
-                             "no_support": 0, "low_support_samples": 0}
-                state["steps"] += 1
-                state["classes"] += counts.float()
-                state["no_support"] += int((counts < 2).sum().item())
-                state["low_support_samples"] += int((counts[assignment] < 2).sum().item())
-                self._cca_diag_state = state
-                if state["steps"] % 200 == 0:
-                    mean_counts = (state["classes"] / state["steps"]).tolist()
-                    print(f"[CCA-DIAG] steps={state['steps']} "
-                          f"mean_support={[round(v, 1) for v in mean_counts]} "
-                          f"classes_lt2_per_step={state['no_support'] / state['steps']:.2f} "
-                          f"samples_in_lt2_classes={state['low_support_samples'] / state['steps']:.1f}")
         tgt_protos = F.normalize(tgt_protos, dim=1)
         pos = (protos * tgt_protos).sum(dim=1)                  # [C]
         sim_mat = protos @ tgt_protos.t()                       # [C, C]
@@ -542,36 +482,12 @@ class ReliabilityPrototypeMemory:
         old_features = self.feature_memory[sample_ids].clone()
         old_probabilities = self.prob_memory[sample_ids].clone()
 
-        if os.environ.get("ADAPTIVE_MEMORY", "0").strip() == "1":
-            # Proposal 3: time-gap and prediction-drift adaptive memory momentum.
-            self._mem_step = getattr(self, "_mem_step", 0) + 1
-            if not hasattr(self, "_last_update_step"):
-                self._last_update_step = torch.full(
-                    (self.prob_memory.size(0),), -1, dtype=torch.long, device=self.device)
-            last = self._last_update_step[sample_ids]
-            delta_s = torch.where(last.ge(0), self._mem_step - last, torch.ones_like(last))
-            pool_size = float(self.prob_memory.size(0))
-            batch_size = float(sample_ids.numel())
-            base = torch.pow(torch.tensor(0.92, device=self.device),
-                             delta_s.float() * batch_size / max(pool_size, 1.0))
-            old_c = old_probabilities.clamp_min(1e-8)
-            new_c = current_aligned.clamp_min(1e-8)
-            mid = 0.5 * (old_c + new_c)
-            js = (0.5 * (old_c * torch.log(old_c / mid)).sum(dim=1)
-                  + 0.5 * (new_c * torch.log(new_c / mid)).sum(dim=1))
-            drift = torch.exp(-js / 0.693147 / 0.05)
-            momentum = (base * drift).clamp(0.5, 0.99)
-            momentum = torch.where(was_valid, momentum, torch.zeros_like(momentum))
-            updated_probabilities = (momentum[:, None] * old_probabilities
-                                     + (1.0 - momentum[:, None]) * current_aligned)
-            self._last_update_step[sample_ids] = self._mem_step
-        else:
-            updated_probabilities = torch.where(
-                was_valid[:, None],
-                self.probability_momentum * old_probabilities
-                + (1.0 - self.probability_momentum) * current_aligned,
-                current_aligned,
-            )
+        updated_probabilities = torch.where(
+            was_valid[:, None],
+            self.probability_momentum * old_probabilities
+            + (1.0 - self.probability_momentum) * current_aligned,
+            current_aligned,
+        )
         updated_probabilities = updated_probabilities / updated_probabilities.sum(
             dim=1, keepdim=True
         ).clamp_min(1e-8)
@@ -883,9 +799,8 @@ class ReliabilityPrototypeMemory:
             similarities = similarities.masked_fill(~valid, -1e4)
             best_similarity, best_slot_tensor = similarities.max(dim=0)
             create_threshold = self.target_prototype_create_similarity
-            if os.environ.get("ADAPTIVE_CREATE_SIM", "1").strip() == "1":
-                support_total = float(self.target_support[class_id].sum().item())
-                create_threshold = create_threshold - 0.10 * min(1.0, support_total / 50.0)
+            support_total = float(self.target_support[class_id].sum().item())
+            create_threshold = create_threshold - 0.10 * min(1.0, support_total / 50.0)
             if (~valid).any() and float(best_similarity.item()) < create_threshold:
                 slot = int(torch.nonzero(~valid, as_tuple=False).flatten()[0].item())
                 self.target_prototypes[class_id, slot] = feature
@@ -898,9 +813,8 @@ class ReliabilityPrototypeMemory:
             slot = int(best_slot_tensor.item())
             old = self.target_prototypes[class_id, slot].clone()
             reliability_factor = float(rel_value.item()) if self.reliability_weighted_prototype_update else 1.0
-            if os.environ.get("PROTOTYPE_STABILITY_RATE", "1").strip() == "1":
-                stability_factor = float(self.target_stability[class_id, slot].clamp(0.0, 1.0).item())
-                reliability_factor = reliability_factor * (0.5 + 0.5 * stability_factor)
+            stability_factor = float(self.target_stability[class_id, slot].clamp(0.0, 1.0).item())
+            reliability_factor = reliability_factor * (0.5 + 0.5 * stability_factor)
             update_rate = max(
                 1e-4,
                 min(0.45, self.target_prototype_update_rate * reliability_factor),
@@ -931,13 +845,6 @@ class ReliabilityPrototypeMemory:
             reduction="none",
         )
         weights = batch.reliability[batch.stable_mask].detach().pow(1.5).clamp_min(1e-4)
-        _cw_env = os.environ.get("PSEUDO_CLASS_W", "").strip()
-        if _cw_env:
-            _cw = torch.ones(self.num_classes, device=weights.device, dtype=weights.dtype)
-            for _p in _cw_env.split(","):
-                _k, _v = _p.split(":")
-                _cw[int(_k)] = float(_v)
-            weights = weights * _cw[batch.labels[batch.stable_mask]]
         if self.strict_class_balance_strength > 0:
             selected_labels = batch.labels[batch.stable_mask]
             class_counts = torch.bincount(

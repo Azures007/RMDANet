@@ -3,150 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-import os
-
 import h5py
 import numpy as np
 import torch
 from torch.utils.data import Dataset
 import scipy.io as sio
-
-
-
-
-_SPECTRAL_PCA_MEAN = None
-_SPECTRAL_PCA_COMPONENTS = None
-
-
-def set_spectral_pca(mean, components) -> None:
-    global _SPECTRAL_PCA_MEAN, _SPECTRAL_PCA_COMPONENTS
-    _SPECTRAL_PCA_MEAN = np.asarray(mean, dtype=np.float32)
-    _SPECTRAL_PCA_COMPONENTS = np.asarray(components, dtype=np.float32)
-
-
-def compute_spectral_pca(image: np.ndarray, num_components: int = 30,
-                         max_pixels: int = 20000, seed: int = 0) -> None:
-    """Unsupervised spectral PCA basis from the (unlabeled) target image."""
-    flat = np.asarray(image, dtype=np.float32).reshape(-1, image.shape[-1])
-    if flat.shape[0] > max_pixels:
-        rng = np.random.default_rng(seed)
-        flat = flat[rng.choice(flat.shape[0], max_pixels, replace=False)]
-    mean = flat.mean(axis=0, keepdims=True)
-    centered = flat - mean
-    covariance = centered.T @ centered / max(1, centered.shape[0])
-    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
-    order = np.argsort(eigenvalues)[::-1][: int(num_components)]
-    components = eigenvectors[:, order].T
-    set_spectral_pca(mean, components)
-    print(f"[spectral-pca] basis from target image: {components.shape[0]}/{image.shape[-1]} components")
-
-
-def _apply_spectral_pca(patch: np.ndarray) -> np.ndarray:
-    if _SPECTRAL_PCA_COMPONENTS is None or _SPECTRAL_PCA_MEAN is None:
-        return patch
-    shape = patch.shape
-    flat = patch.reshape(-1, shape[-1])
-    projected = (flat - _SPECTRAL_PCA_MEAN) @ _SPECTRAL_PCA_COMPONENTS.T
-    reconstructed = projected @ _SPECTRAL_PCA_COMPONENTS + _SPECTRAL_PCA_MEAN
-    return reconstructed.reshape(shape).astype(np.float32)
-
-
-_TARGET_FREQ_AMPLITUDE = None
-
-
-def set_target_frequency(amplitude: np.ndarray) -> None:
-    global _TARGET_FREQ_AMPLITUDE
-    _TARGET_FREQ_AMPLITUDE = np.asarray(amplitude, dtype=np.float32)
-
-
-def compute_target_frequency(image: np.ndarray, patch_size: int, samples: int = 200,
-                             seed: int = 0) -> None:
-    """Average 2D FFT amplitude of target patches (FDA reference)."""
-    radius = patch_size // 2
-    padded = np.pad(np.asarray(image, dtype=np.float32),
-                    ((radius, radius), (radius, radius), (0, 0)), mode="symmetric")
-    height, width = np.asarray(image).shape[:2]
-    rng = np.random.default_rng(seed)
-    rows = rng.integers(0, height, size=min(samples, height * width))
-    cols = rng.integers(0, width, size=rows.size)
-    amplitude_total = None
-    for row, col in zip(rows, cols):
-        patch = padded[row:row + patch_size, col:col + patch_size]
-        amplitude = np.abs(np.fft.fft2(patch, axes=(0, 1)))
-        amplitude_total = amplitude if amplitude_total is None else amplitude_total + amplitude
-    set_target_frequency(amplitude_total / max(1, rows.size))
-    print(f"[fft-aug] target frequency reference: {amplitude_total.shape}")
-
-
-def _apply_fft_style(patch: np.ndarray, beta: float = 0.5) -> np.ndarray:
-    if _TARGET_FREQ_AMPLITUDE is None:
-        return patch
-    spectrum = np.fft.fft2(patch, axes=(0, 1))
-    amplitude = np.abs(spectrum)
-    phase = np.angle(spectrum)
-    reference = _TARGET_FREQ_AMPLITUDE
-    if reference.shape != amplitude.shape:
-        return patch
-    height, width, _ = amplitude.shape
-    mask = np.zeros((height, width), dtype=bool)
-    low = 2
-    mask[max(0, height // 2 - low):height // 2 + low + 1,
-         max(0, width // 2 - low):width // 2 + low + 1] = True
-    new_amplitude = amplitude.copy()
-    new_amplitude[mask] = (1.0 - beta) * amplitude[mask] + beta * reference[mask]
-    styled = np.real(np.fft.ifft2(new_amplitude * np.exp(1j * phase), axes=(0, 1)))
-    return styled.astype(np.float32)
-
-
-_AE_W1 = None
-_AE_B1 = None
-_AE_LATENT = 0
-
-
-def train_target_autoencoder(image: np.ndarray, latent: int = 32, samples: int = 8000,
-                             steps: int = 600, lr: float = 1e-3, seed: int = 0):
-    """Unsupervised target-domain spectral autoencoder; returns encoder params."""
-    flat = np.asarray(image, dtype=np.float32).reshape(-1, image.shape[-1])
-    rng = np.random.default_rng(seed + 555)
-    if flat.shape[0] > samples:
-        flat = flat[rng.choice(flat.shape[0], samples, replace=False)]
-    mean = flat.mean(axis=0, keepdims=True)
-    std = flat.std(axis=0, keepdims=True).clip(min=1e-5)
-    x = torch.from_numpy((flat - mean) / std).float()
-    torch.manual_seed(seed + 556)
-    encoder = torch.nn.Linear(x.shape[1], latent)
-    decoder = torch.nn.Linear(latent, x.shape[1])
-    optimizer = torch.optim.Adam(list(encoder.parameters()) + list(decoder.parameters()), lr=lr)
-    for _ in range(steps):
-        code = torch.relu(encoder(x))
-        reconstruction = decoder(code)
-        loss = torch.nn.functional.mse_loss(reconstruction, x)
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        optimizer.step()
-    with torch.no_grad():
-        w1 = encoder.weight.detach().cpu().numpy().astype(np.float32)
-        b1 = encoder.bias.detach().cpu().numpy().astype(np.float32)
-    set_pretrained_encoder(w1, b1)
-    print(f"[pretrain-fe] target spectral autoencoder: {w1.shape[0]}-d latent")
-    return w1.shape[0]
-
-
-def set_pretrained_encoder(w1, b1) -> None:
-    global _AE_W1, _AE_B1, _AE_LATENT
-    _AE_W1 = np.asarray(w1, dtype=np.float32)
-    _AE_B1 = np.asarray(b1, dtype=np.float32)
-    _AE_LATENT = int(_AE_W1.shape[0])
-
-
-def _apply_pretrained_features(patch: np.ndarray) -> np.ndarray:
-    if _AE_W1 is None or _AE_B1 is None:
-        return patch
-    shape = patch.shape
-    flat = patch.reshape(-1, shape[-1])
-    latent = np.maximum(flat @ _AE_W1.T + _AE_B1, 0.0).astype(np.float32)
-    latent = latent.reshape(shape[0], shape[1], _AE_LATENT)
-    return np.concatenate([patch, latent], axis=-1)
 
 
 @dataclass(frozen=True)
@@ -348,32 +209,7 @@ def stratified_source_split(
     classes = [int(c) for c in np.unique(ground_truth) if int(c) > 0]
     for class_id in classes:
         coordinates = np.argwhere(ground_truth == class_id)
-        if os.environ.get("SOURCE_SPATIAL", "0").strip() == "1":
-            _g = max(1, int(os.environ.get("SOURCE_SPATIAL_GRID", "4")))
-            _h, _w = ground_truth.shape
-            _bh = max(1, _h // _g)
-            _bw = max(1, _w // _g)
-            _bid = (coordinates[:, 0] // _bh) * _g + (coordinates[:, 1] // _bw)
-            _order = []
-            for _b in np.unique(_bid):
-                _idx = np.where(_bid == _b)[0]
-                rng.shuffle(_idx)
-                _order.append(_idx)
-            _picked, _ptr = [], [0] * len(_order)
-            while len(_picked) < len(coordinates):
-                _prog = False
-                for _i in range(len(_order)):
-                    if _ptr[_i] < len(_order[_i]):
-                        _picked.append(_order[_i][_ptr[_i]])
-                        _ptr[_i] += 1
-                        _prog = True
-                        if len(_picked) >= len(coordinates):
-                            break
-                if not _prog:
-                    break
-            coordinates = coordinates[np.array(_picked)]
-        else:
-            rng.shuffle(coordinates)
+        rng.shuffle(coordinates)
         if samples_per_class > 0:
             split = min(int(samples_per_class), max(len(coordinates) - 1, 0))
             split = max(split, 1) if len(coordinates) > 1 else len(coordinates)
@@ -529,22 +365,7 @@ class PatchDataset(Dataset):
             raise ValueError("patch_size must be odd.")
         self.patch_size = int(patch_size)
         self.radius = self.patch_size // 2
-        self.multiscale_sizes = ()
-        extra_radius = self.radius
-        if os.environ.get("MULTISCALE_PATCH", "").strip() == "1":
-            raw = os.environ.get("MULTISCALE_SIZES", "5,7")
-            self.multiscale_sizes = tuple(int(v) for v in raw.split(",") if v.strip())
-            if self.multiscale_sizes:
-                extra_radius = max(self.radius, max(self.multiscale_sizes) // 2)
-        self.extra_radius = extra_radius
-        self.ctx_on = os.environ.get("CTX_CH", "0").strip() == "1"
-        self.ctx_win = int(os.environ.get("CTX_WIN", "15"))
-        if self.ctx_on:
-            self.extra_radius = max(self.extra_radius, self.ctx_win // 2)
-        self._class_indices = {}
-        if os.environ.get("MIXUP_AUG", "").strip() == "1" and labels is not None:
-            for idx, lab in enumerate(labels):
-                self._class_indices.setdefault(int(lab), []).append(int(idx))
+        self.extra_radius = self.radius
         self.image = np.pad(
             np.asarray(image, dtype=np.float32),
             ((self.extra_radius, self.extra_radius), (self.extra_radius, self.extra_radius), (0, 0)),
@@ -570,41 +391,9 @@ class PatchDataset(Dataset):
             noise = np.random.normal(0.0, 0.015, size=patch.shape).astype(np.float32)
             patch = scale * patch + noise
         # Frequency-domain augmentation: simulate sensor/illumination variance
-        if os.environ.get("FREQ_AUG_OFF", "0").strip() != "1" and np.random.random() < 0.4:
+        if np.random.random() < 0.4:
             patch = PatchDataset._frequency_augment(patch)
-        if os.environ.get("FFT_AUG", "").strip() == "1" and np.random.random() < 0.7:
-            patch = _apply_fft_style(patch, float(os.environ.get("FFT_AUG_BETA", "0.5")))
         return patch
-    
-    @staticmethod
-    def _edge_enhance(patch: np.ndarray, gain: float) -> np.ndarray:
-        """Unsharp masking: add a scaled high-frequency (edge) residual."""
-        padded = np.pad(patch, ((1, 1), (1, 1), (0, 0)), mode="edge").astype(np.float32)
-        horizontal = (padded[:-2] + 2.0 * padded[1:-1] + padded[2:]) * 0.25
-        blurred = (horizontal[:, :-2] + 2.0 * horizontal[:, 1:-1] + horizontal[:, 2:]) * 0.25
-        return (patch + float(gain) * (patch - blurred)).astype(np.float32)
-
-    @staticmethod
-    def _blur_patch(patch: np.ndarray) -> np.ndarray:
-        padded = np.pad(patch, ((1, 1), (1, 1), (0, 0)), mode="edge").astype(np.float32)
-        horizontal = (padded[:-2] + 2.0 * padded[1:-1] + padded[2:]) * 0.25
-        return ((horizontal[:, :-2] + 2.0 * horizontal[:, 1:-1] + horizontal[:, 2:]) * 0.25).astype(np.float32)
-
-    @staticmethod
-    def _lowfreq_boost(patch: np.ndarray, low_k: int = 3, boost: float = 1.5) -> np.ndarray:
-        """P6: amplify low-frequency (global structure) coefficients only."""
-        spectrum = np.fft.fft2(patch, axes=(0, 1))
-        shifted = np.fft.fftshift(spectrum, axes=(0, 1))
-        height, width = patch.shape[0], patch.shape[1]
-        cy, cx = height // 2, width // 2
-        low = max(1, int(low_k))
-        y0, y1 = max(0, cy - low), min(height, cy + low + 1)
-        x0, x1 = max(0, cx - low), min(width, cx + low + 1)
-        boosted = shifted.copy()
-        boosted[y0:y1, x0:x1, :] = boosted[y0:y1, x0:x1, :] * float(boost)
-        restored = np.fft.ifftshift(boosted, axes=(0, 1))
-        out = np.real(np.fft.ifft2(restored, axes=(0, 1))).astype(np.float32)
-        return np.clip(out, patch.min(), patch.max())
 
     @staticmethod
     def _frequency_augment(patch: np.ndarray) -> np.ndarray:
@@ -645,80 +434,12 @@ class PatchDataset(Dataset):
         row, col = self.coordinates[index]
         row += self.extra_radius
         col += self.extra_radius
-        size = self.patch_size
-        if self.multiscale_sizes:
-            size = int(np.random.choice(self.multiscale_sizes))
-        half = size // 2
+        half = self.patch_size // 2
         r0, r1 = row - half, row + half + 1
         c0, c1 = col - half, col + half + 1
         patch = np.asarray(self.image[r0:r1, c0:c1], dtype=np.float32)
-        if size != self.patch_size:
-            tensor = torch.from_numpy(patch.transpose(2, 0, 1))
-            tensor = torch.nn.functional.interpolate(
-                tensor.unsqueeze(0), size=(self.patch_size, self.patch_size),
-                mode="bilinear", align_corners=False).squeeze(0)
-            patch = tensor.numpy().transpose(1, 2, 0)
-        if os.environ.get("CTX_DERIV", "0").strip() == "1":
-            _d = np.diff(patch, axis=2)
-            _rng = np.random.default_rng(0)
-            _proj = _rng.standard_normal((_d.shape[2], 16)).astype(np.float32) / np.sqrt(_d.shape[2])
-            _d16 = np.einsum('hwc,ck->hwk', _d, _proj).astype(np.float32)
-            patch = np.concatenate([patch, _d16], axis=2)
-        if self.ctx_on:
-            _half = self.ctx_win // 2
-            _rp = row - _half
-            _cp = col - _half
-            ctx_patch = np.asarray(self.image[_rp:_rp + self.ctx_win, _cp:_cp + self.ctx_win],
-                                   dtype=np.float32)
-            ctx_t = torch.from_numpy(ctx_patch.transpose(2, 0, 1)).unsqueeze(0)
-            ctx_t = torch.nn.functional.avg_pool2d(ctx_t, kernel_size=2, stride=2)
-            if ctx_t.shape[-1] != self.patch_size:
-                ctx_t = torch.nn.functional.interpolate(ctx_t, size=(self.patch_size, self.patch_size),
-                                                        mode="bilinear", align_corners=False)
-            ctx_np = ctx_t.squeeze(0).numpy().transpose(1, 2, 0)
-            patch = np.concatenate([patch, ctx_np], axis=2)
         if self.augment:
             patch = self._augment_patch(patch)
-        if os.environ.get("EDGE_ENHANCE", "").strip() == "1":
-            patch = self._edge_enhance(patch, float(os.environ.get("EDGE_GAIN", "0.3")))
-        patch = _apply_spectral_pca(patch)
-        patch = _apply_pretrained_features(patch)
-        p6_boost = float(os.environ.get("P6_BOOST", "0"))
-        if p6_boost > 0.0 and self.augment:
-            classes_env = os.environ.get("P6_CLASSES", "").strip()
-            weak = {int(x) for x in classes_env.split(",") if x.strip()}
-            if weak:
-                label_now = int(self.labels[index]) if self.labels is not None else -1
-                apply_p6 = label_now in weak
-            else:
-                # C variant: no class selection at all (label-free, no target GT).
-                apply_p6 = True
-            if apply_p6 and np.random.random() < float(os.environ.get("P6_PROB", "0.4")):
-                patch = self._lowfreq_boost(
-                    patch, low_k=int(os.environ.get("P6_LOWK", "3")), boost=p6_boost)
-        if self.augment and os.environ.get("MIXUP_AUG", "").strip() == "1":
-            if np.random.random() < float(os.environ.get("MIXUP_PROB", "0.5")):
-                patch = patch * (1.0 + np.random.uniform(-0.05, 0.05, size=(1, 1, patch.shape[2])).astype(np.float32))
-                if np.random.random() < 0.3:
-                    band = int(np.random.randint(patch.shape[2]))
-                    patch[:, :, band] = 0.0
-                if self.labels is not None and self._class_indices and np.random.random() < 0.5:
-                    lab = int(self.labels[index])
-                    pool = self._class_indices.get(lab, [])
-                    if pool:
-                        j = int(np.random.choice(pool))
-                        row2, col2 = self.coordinates[j]
-                        row2 += self.extra_radius; col2 += self.extra_radius
-                        half = self.patch_size // 2
-                        patch2 = np.asarray(self.image[row2 - half:row2 + half + 1,
-                                                      col2 - half:col2 + half + 1], dtype=np.float32)
-                        lam = float(np.random.beta(0.4, 0.4))
-                        patch = lam * patch + (1.0 - lam) * patch2
-                patch = np.clip(patch, -3.0, 3.0)
-        if os.environ.get("FREQ_DUAL", "").strip() == "1":
-            low = self._blur_patch(patch)
-            high = patch - low
-            patch = np.concatenate([low, high], axis=-1)
         patch = np.ascontiguousarray(patch.transpose(2, 0, 1), dtype=np.float32)
         tensor = torch.from_numpy(patch)
         if self.labels is None:

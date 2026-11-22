@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import math
 from dataclasses import dataclass
 
@@ -31,37 +29,6 @@ class ConvNormAct3D(nn.Sequential):
             nn.GroupNorm(_groups(out_channels), out_channels),
             nn.SiLU(inplace=True),
         )
-
-
-class HybridSNEncoder(nn.Module):
-    """HybridSN-style 3D spectral-spatial stem (TAPDA / SSSE design).
-
-    Returns a 5D tensor [B, 128, 1, H, W] so the existing pipeline
-    (mean over spectral dim) keeps working unchanged.
-    """
-
-    def __init__(self, bands: int) -> None:
-        super().__init__()
-        self.conv1 = nn.Conv3d(1, 24, kernel_size=(7, 1, 1), stride=(2, 1, 1), bias=True)
-        self.bn1 = nn.BatchNorm3d(24)
-        self.conv2 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
-        self.bn2 = nn.BatchNorm3d(24)
-        self.conv3 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
-        self.bn3 = nn.BatchNorm3d(24)
-        spec_out = (int(bands) - 7) // 2 + 1
-        if spec_out <= 0:
-            raise ValueError("bands too small for HybridSN stem")
-        self.conv4 = nn.Conv3d(24, 128, kernel_size=(spec_out, 1, 1), bias=True)
-        self.bn4 = nn.BatchNorm3d(128)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = x.unsqueeze(1)
-        h = F.relu(self.bn1(self.conv1(h)))
-        r = F.relu(self.bn2(self.conv2(h)))
-        r = self.bn3(self.conv3(r))
-        h = F.relu(h + r)
-        h = self.bn4(self.conv4(h))      # [B,128,1,H,W]
-        return F.silu(h)
 
 
 class LocalSpectralSpatialEncoder(nn.Module):
@@ -137,13 +104,7 @@ class ScaleSelectiveMicroASPP(nn.Module):
         if mode not in {"single", "equal", "adaptive"}:
             raise ValueError("MicroASPP mode must be single, equal or adaptive.")
         self.mode = mode
-        _dil_env = os.environ.get("ASPP_DILATIONS", "").strip()
-        if _dil_env:
-            _dils = [int(v) for v in _dil_env.split(",") if v.strip()]
-            specs = [(1, 1)] + [(3, d) for d in _dils]
-            print(f"[ASPP] dilation override -> {_dils}")
-        else:
-            specs = [(1, 1), (3, 1), (3, 2), (3, 3)]
+        specs = [(1, 1), (3, 1), (3, 2), (3, 3)]
         self.branches = nn.ModuleList(
             [_ASPPBranch(in_channels, branch_channels, kernel, dilation) for kernel, dilation in specs]
         )
@@ -207,10 +168,6 @@ class CenterGuidedPooling(nn.Module):
         self.channels = int(channels)
         self.center_size = int(center_size)
         self.temperature = max(float(attention_temperature), 1e-4)
-        # E7: optionally learn the center-attention temperature.
-        self._learnable_temperature = os.environ.get("LEARNABLE_POOL_TEMP", "0").strip() == "1"
-        if self._learnable_temperature:
-            self.temperature_raw = nn.Parameter(torch.tensor(0.0))
         self.residual = bool(residual)
         hidden = max(32, channels // 3)
         self.gate = nn.Sequential(
@@ -227,16 +184,6 @@ class CenterGuidedPooling(nn.Module):
         # alpha = sigmoid(learnable logit), initialised near zero so the module
         # starts from the stable GAP baseline and only deviates when helpful.
         self._alpha_logit = nn.Parameter(torch.tensor(float(alpha_logit))) if self.residual else None
-        self._crre = os.environ.get("CRRE", "0").strip() == "1"
-        if self._crre:
-            self.crre_mlp = nn.Sequential(
-                nn.Linear(channels * 2, 64),
-                nn.SiLU(inplace=True),
-                nn.Linear(64, channels),
-            )
-            nn.init.zeros_(self.crre_mlp[-1].weight)
-            nn.init.zeros_(self.crre_mlp[-1].bias)
-            self.crre_alpha = nn.Parameter(torch.tensor(0.1))
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         batch, _, height, width = x.shape
@@ -253,8 +200,6 @@ class CenterGuidedPooling(nn.Module):
         normalized_tokens = F.normalize(spatial_tokens, dim=2)
         similarity = torch.sum(normalized_tokens * center_query[:, None, :], dim=2)
         temperature = self.temperature
-        if self._learnable_temperature:
-            temperature = self.temperature * torch.exp(torch.clamp(self.temperature_raw, -1.0, 1.0))
         attention = torch.softmax(similarity / temperature, dim=1)
         attended_descriptor = torch.sum(spatial_tokens * attention[:, :, None], dim=1)
 
@@ -278,18 +223,6 @@ class CenterGuidedPooling(nn.Module):
         if self.residual and self.mode == "guided":
             alpha = torch.sigmoid(self._alpha_logit)
             pooled = global_descriptor + alpha * (pooled - global_descriptor)
-        if getattr(self, "_crre", False):
-            flat = x.flatten(2)
-            n_pos = flat.shape[2]
-            idx = (height // 2) * width + (width // 2)
-            f0 = flat[:, :, idx]
-            mean_all = flat.mean(dim=2)
-            neigh_mean = (mean_all * n_pos - f0) / max(1, n_pos - 1)
-            msq_all = flat.pow(2).mean(dim=2)
-            var = ((msq_all * n_pos - n_pos * neigh_mean.pow(2)
-                    - (f0 - neigh_mean).pow(2)) / max(1, n_pos - 1)).clamp_min(0.0)
-            r = self.crre_mlp(torch.cat([f0 - neigh_mean, var], dim=1))
-            pooled = pooled + self.crre_alpha * r
         attention_map = attention.view(batch, height, width)
         return pooled, weights, attention_map
 
@@ -355,44 +288,16 @@ def set_runtime_domain(mode: str) -> None:
     _RUNTIME_DOMAIN["mode"] = "target" if mode == "target" else "source"
 
 
-class DomainBatchNorm1d(nn.Module):
-    """Scheme 2: domain-specific BN statistics (shared affine weights)."""
-
-    def __init__(self, num_features: int):
-        super().__init__()
-        self.bn_src = nn.BatchNorm1d(num_features)
-        self.bn_tgt = nn.BatchNorm1d(num_features)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if (os.environ.get("DSBN", "0").strip() == "1"
-                and _RUNTIME_DOMAIN["mode"] == "target"):
-            return self.bn_tgt(x)
-        return self.bn_src(x)
-
-
 class CosineClassifier(nn.Module):
     def __init__(self, feature_dim: int, num_classes: int, initial_scale: float = 12.0) -> None:
         super().__init__()
-        self.multi = os.environ.get("MPROTO", "0").strip() == "1"
-        self.k = int(os.environ.get("MPROTO_K", "3")) if self.multi else 1
-        if self.multi:
-            self.weight = nn.Parameter(torch.empty(num_classes, self.k, feature_dim))
-            nn.init.normal_(self.weight, std=0.02)
-            with torch.no_grad():
-                base = self.weight[:, 0:1, :].clone()
-                self.weight.copy_(base.expand(-1, self.k, -1))
-        else:
-            self.weight = nn.Parameter(torch.empty(num_classes, feature_dim))
-            nn.init.normal_(self.weight, std=0.02)
+        self.weight = nn.Parameter(torch.empty(num_classes, feature_dim))
+        nn.init.normal_(self.weight, std=0.02)
         self.log_scale = nn.Parameter(torch.tensor(math.log(initial_scale), dtype=torch.float32))
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         features = F.normalize(features, dim=1)
         scale = self.log_scale.exp().clamp(4.0, 30.0)
-        if self.multi:
-            weight = F.normalize(self.weight, dim=2)
-            sims = torch.einsum('bd,ckd->bck', features, weight)
-            return scale * sims.max(dim=2).values
         weight = F.normalize(self.weight, dim=1)
         return scale * (features @ weight.t())
 
@@ -428,10 +333,6 @@ class SpectralReliabilityFusion(nn.Module):
         self.rescue_confidence = float(max(0.0, min(1.0, rescue_confidence)))
         self.fusion_alpha = float(fusion_alpha)
         self.fusion_delta = float(fusion_delta)
-        # A3: optionally learn the bidirectional fusion bias (single scalar).
-        self._learnable_delta = os.environ.get("LEARNABLE_FUSION_DELTA", "0").strip() == "1"
-        if self._learnable_delta:
-            self.fusion_delta_raw = nn.Parameter(torch.tensor(0.0))
         self.fusion_tau_a = float(fusion_tau_a)
         self.fusion_t_a = max(float(fusion_t_a), 1e-4)
         self.fusion_t_w = max(float(fusion_t_w), 1e-4)
@@ -471,15 +372,10 @@ class SpectralReliabilityFusion(nn.Module):
         agreement = torch.sigmoid((cosine - self.fusion_tau_a) / self.fusion_t_a)
 
         delta = self.fusion_delta
-        if self._learnable_delta:
-            delta = self.fusion_delta + 0.5 * torch.tanh(self.fusion_delta_raw)
         base = torch.sigmoid(
             self.fusion_alpha * (r_s - r_c) / self.fusion_t_w + delta
         )
-        if os.environ.get("FUSION_NO_AVG_FALLBACK", "0").strip() == "1":
-            w_s = base.clamp(self.fusion_w_min, self.fusion_w_max)
-        else:
-            w_s = (0.5 + agreement * (base - 0.5)).clamp(self.fusion_w_min, self.fusion_w_max)
+        w_s = (0.5 + agreement * (base - 0.5)).clamp(self.fusion_w_min, self.fusion_w_max)
 
         weight = w_s[:, None].expand_as(context_features)
         fused = F.normalize((1.0 - weight) * context_features + weight * spectral_features, dim=1)
@@ -548,42 +444,6 @@ class ModelOutput:
 
 
 
-class HybridSpectral3DBranch(nn.Module):
-    """HybridSN-style 3D spectral-spatial branch (TAPDA backbone idea)."""
-
-    def __init__(self, bands: int, projection_dim: int) -> None:
-        super().__init__()
-        self.conv1 = nn.Conv3d(1, 24, kernel_size=(7, 1, 1), stride=(2, 1, 1), bias=True)
-        self.bn1 = nn.BatchNorm3d(24)
-        self.conv2 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
-        self.bn2 = nn.BatchNorm3d(24)
-        self.conv3 = nn.Conv3d(24, 24, kernel_size=(7, 1, 1), padding=(3, 0, 0), bias=True)
-        self.bn3 = nn.BatchNorm3d(24)
-        spec_out = (bands - 7) // 2 + 1
-        if spec_out <= 0:
-            raise ValueError("bands too small for 3D spectral branch")
-        self.conv4 = nn.Conv3d(24, 128, kernel_size=(spec_out, 1, 1), bias=True)
-        self.bn4 = nn.BatchNorm3d(128)
-        self.conv5 = nn.Conv2d(128, 256, kernel_size=3, padding=1, bias=False)
-        self.bn5 = nn.BatchNorm2d(256)
-        self.conv6 = nn.Conv2d(256, 128, kernel_size=3, padding=1, bias=False)
-        self.bn6 = nn.BatchNorm2d(128)
-        self.fc = nn.Linear(128, projection_dim)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = x.unsqueeze(1)
-        h = F.relu(self.bn1(self.conv1(h)))
-        r = F.relu(self.bn2(self.conv2(h)))
-        r = self.bn3(self.conv3(r))
-        h = F.relu(h + r)
-        h = F.relu(self.bn4(self.conv4(h)))
-        h = h.squeeze(2)
-        h = F.relu(self.bn5(self.conv5(h)))
-        h = F.relu(self.bn6(self.conv6(h)))
-        h = h.mean(dim=(2, 3))
-        return self.fc(h)
-
-
 class DualReliabilityEncoder(nn.Module):
     def __init__(
         self,
@@ -617,13 +477,8 @@ class DualReliabilityEncoder(nn.Module):
         self.pooling_mode = pooling_mode
         self.spectral_fusion_mode = spectral_fusion_mode
         self.pool_gate_init = tuple(gate_init_value for gate_init_value in pool_gate_init)
-        if os.environ.get("BACKBONE", "local").strip() == "hybridsn":
-            self.local3d = HybridSNEncoder(bands=self.bands)
-            _stem_ch = 128
-            print(f"[BACKBONE] HybridSN stem enabled (bands={self.bands})")
-        else:
-            self.local3d = LocalSpectralSpatialEncoder()
-            _stem_ch = 64
+        self.local3d = LocalSpectralSpatialEncoder()
+        _stem_ch = 64
         self.semantic2d = nn.Sequential(
             ResidualBlock2D(_stem_ch, 96, dropout=0.06),
             ResidualBlock2D(96, 128, dropout=0.08),
@@ -640,7 +495,7 @@ class DualReliabilityEncoder(nn.Module):
             alpha_logit=pool_alpha_logit,
         )
         if projection_norm == "batch":
-            norm: nn.Module = (DomainBatchNorm1d(256) if os.environ.get("DSBN", "0").strip() == "1" else nn.BatchNorm1d(256))
+            norm: nn.Module = nn.BatchNorm1d(256)
         elif projection_norm == "layer":
             norm = nn.LayerNorm(256)
         else:
@@ -665,25 +520,6 @@ class DualReliabilityEncoder(nn.Module):
         else:
             self.spectral_encoder = None
         self.classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
-        self.use_ctx_branch = (os.environ.get("CTX_CH", "0").strip() == "1"
-                               or os.environ.get("CTX_DERIV", "0").strip() == "1")
-        if self.use_ctx_branch:
-            _cin = int(os.environ.get("CTX_EXTRA_CH", str(self.bands)))
-            self.ctx_branch = nn.Sequential(
-                nn.Conv2d(_cin, 64, kernel_size=3, padding=1, bias=False),
-                nn.BatchNorm2d(64), nn.SiLU(inplace=True),
-                nn.Conv2d(64, 128, kernel_size=3, padding=1, bias=False),
-                nn.BatchNorm2d(128), nn.SiLU(inplace=True),
-            )
-            self.ctx_fc = nn.Linear(128, self.projection_dim)
-            self.ctx_w = float(os.environ.get("CTX_W", "1.0"))
-        self.use_sp3d = os.environ.get("SP3D", "0").strip() == "1"
-        if self.use_sp3d:
-            self.sp3d = HybridSpectral3DBranch(self.bands, self.projection_dim)
-            self.sp3d_w = float(os.environ.get("SP3D_W", "1.0"))
-        if os.environ.get("DHS_HEAD", "0").strip() == "1":
-            self.aux_classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
-            self.aux_classifier.load_state_dict(self.classifier.state_dict())
         if self.use_spectral_branch:
             self.spectral_fusion = SpectralReliabilityFusion(
                 self.projection_dim,
@@ -727,10 +563,6 @@ class DualReliabilityEncoder(nn.Module):
         if x.ndim != 4:
             raise ValueError("Expected input shape [batch, bands, height, width].")
         x_main = x
-        ctx_in = None
-        if getattr(self, "use_ctx_branch", False) and x.shape[1] > self.bands:
-            x_main = x[:, : self.bands]
-            ctx_in = x[:, self.bands :]
         features3d = self.local3d(x_main)
         spatial = features3d.mean(dim=2)
         spatial = self.semantic2d(spatial)
@@ -745,12 +577,7 @@ class DualReliabilityEncoder(nn.Module):
                 context_features, spectral_features, context_logits, spectral_logits
             )
             features = _fused
-            if (os.environ.get("FUSION_LOGIT_MIX", "0").strip() == "1"
-                    and self.spectral_fusion.mode == "bidirectional"):
-                _w = spectral_reliability[:, None].to(context_logits.dtype)
-                logits = (1.0 - _w) * context_logits + _w * spectral_logits
-            else:
-                logits = self.classifier(features)
+            logits = self.classifier(features)
         else:
             # Single-branch (DRSE disabled): no spectral branch, no fusion.
             features = context_features
@@ -759,14 +586,6 @@ class DualReliabilityEncoder(nn.Module):
             spectral_reliability = torch.ones(
                 context_features.size(0), device=context_features.device, dtype=context_features.dtype
             )
-        if ctx_in is not None:
-            cf = self.ctx_branch(ctx_in).mean(dim=(2, 3))
-            cf = F.normalize(self.ctx_fc(cf), dim=1)
-            logits = logits + self.ctx_w * self.classifier(cf)
-        if getattr(self, "use_sp3d", False):
-            sp_feat = F.normalize(self.sp3d(x), dim=1)
-            sp_logits = self.classifier(sp_feat)
-            logits = logits + self.sp3d_w * sp_logits
         return ModelOutput(
             logits=logits,
             features=features,

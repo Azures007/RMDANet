@@ -16,7 +16,7 @@ export DRSE_ALPHA_LOGIT=-4.0
 
 TEACHER="teacher_hyrank_s${SEED}.npz"
 echo "==== teacher: source-supervised MS/S2 spectral experts (200/class) ===="
-$PY -u scripts/experimental/make_distill_teacher.py --dataset hyrank --data-path "$HYR_PATH" \
+$PY -u scripts/make_distill_teacher.py --dataset hyrank --data-path "$HYR_PATH" \
   --seed "$SEED" --spc 200 --out "$TEACHER"
 
 TAG="hyrank_200_seed${SEED}"

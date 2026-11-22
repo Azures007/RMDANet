@@ -21,9 +21,6 @@ from torch.utils import data
 
 from data import (
     PatchDataset,
-    compute_spectral_pca,
-    train_target_autoencoder,
-    compute_target_frequency,
     align_target_bands,
     build_neighbor_ids,
     coordinates_from_mask,
@@ -40,51 +37,7 @@ from prat import PhaseReliabilityResidualAmplitudeTransfer
 from loss_families import family_totals
 from v71_controls import (reliability_lmmd, maturity_snapshot, independent_spectral_view,
                           js_agreement)
-from credibility import coral_loss_weighted, target_credibility
-from open_set import sinkhorn_assignment
 
-
-
-def class_conditional_coral(source_features, source_labels, target_features,
-                           target_labels, target_mask, num_classes):
-    """Scheme 3: class-conditional variance alignment (diagonal, class means removed)."""
-    if source_features.size(0) < 2 or target_features.size(0) < 2:
-        return source_features.new_tensor(0.0)
-    src = source_features.float()
-    tgt = target_features.float()
-    total = src.new_tensor(0.0)
-    used = 0
-    for cls in range(int(num_classes)):
-        smask = source_labels.eq(cls)
-        tmask = target_mask & target_labels.eq(cls)
-        if int(smask.sum().item()) < 3 or int(tmask.sum().item()) < 3:
-            continue
-        sc = src[smask]
-        tc = tgt[tmask]
-        sc = sc - sc.mean(dim=0, keepdim=True)
-        tc = tc - tc.mean(dim=0, keepdim=True)
-        vs = sc.pow(2).mean(dim=0)
-        vt = tc.pow(2).mean(dim=0)
-        total = total + ((vs - vt).pow(2) / (vs + 1e-3)).mean()
-        used += 1
-    if used == 0:
-        return src.new_tensor(0.0)
-    return total / float(used)
-
-
-def supcon_loss(features, labels, temperature=0.1):
-    """Supervised contrastive loss on source features (TAPDA-style)."""
-    f = F.normalize(features.float(), dim=1)
-    n = f.size(0)
-    sim = (f @ f.t()) / temperature
-    eye = torch.eye(n, dtype=torch.bool, device=f.device)
-    sim = sim.masked_fill(eye, -1e4)
-    pos = labels[:, None].eq(labels[None, :]) & ~eye
-    log_prob = sim - torch.logsumexp(sim, dim=1, keepdim=True)
-    pos_cnt = pos.sum(1).clamp_min(1)
-    loss = -(log_prob * pos.float()).sum(1) / pos_cnt
-    valid = pos.any(1)
-    return loss[valid].mean() if bool(valid.any()) else features.new_tensor(0.0)
 
 
 def coral_loss(source_features, target_features):
@@ -513,9 +466,6 @@ def cosine_learning_rate(
 def autocast_context(device: torch.device, enabled: bool):
     if not enabled:
         return nullcontext()
-    import os as _os
-    if _os.environ.get("AMP_BF16", "0").strip() == "1":
-        return torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=device.type == "cuda")
     return torch.autocast(device_type=device.type, dtype=torch.float16, enabled=device.type == "cuda")
 
 
@@ -622,7 +572,7 @@ def strong_target_augmentation(x: torch.Tensor, args: argparse.Namespace) -> tor
         batch, bands, 1, 1, device=x.device
     )
     scale = scale.view(batch, 1, bands)
-    scale = F.avg_pool1d(scale, kernel_size=5, stride=1, padding=2, count_include_pad=os.environ.get("TGT_SCALE_PAD_FIX", "0").strip() != "1")
+    scale = F.avg_pool1d(scale, kernel_size=5, stride=1, padding=2, count_include_pad=True)
     scale = scale.view(batch, bands, 1, 1)
     augmented = augmented * scale
     augmented = augmented + float(args.target_noise_std) * torch.randn_like(augmented)
@@ -921,10 +871,6 @@ def evaluate_target(
 
 
 def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, Any]:
-    _gate_env = os.environ.get("ALIGN_MATURITY_GATE", "").strip()
-    if _gate_env in ("0", "1"):
-        args.align_maturity_gate = (_gate_env == "1")
-        print(f"[1.5] align_maturity_gate override -> {args.align_maturity_gate}")
     normalize_mode = getattr(args, "_normalize_mode_override", "") or (
         "median" if getattr(args, "amplitude_channel", False) else "l2"
     )
@@ -970,66 +916,24 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
     source_validation_labels = labels_at_coordinates(
         source_validation_gt, source_validation_coordinates
     ) - 1
-    # P6: dataset-level low-frequency augmentation enabled via config (Pavia only).
-    p6_boost = float(getattr(args, "p6_boost", 0.0) or 0.0)
-    if p6_boost > 0.0 and not os.environ.get("P6_BOOST"):
-        os.environ["P6_BOOST"] = str(p6_boost)
-        os.environ.setdefault("P6_CLASSES", str(getattr(args, "p6_classes", "")))
-        os.environ.setdefault("P6_PROB", str(getattr(args, "p6_prob", "0.4")))
-        os.environ.setdefault("P6_LOWK", str(getattr(args, "p6_lowk", "3")))
-        print(f"[p6] low-frequency boost enabled: {os.environ['P6_BOOST']} "
-              f"classes={os.environ.get('P6_CLASSES')}")
     # num_classes is the number of valid classes after subtracting background (0)
     # Labels are 1-N in ground truth, 0-(N-1) after -1, so max of ground truth gives N
     num_classes = int(source_scene.ground_truth.max())
     bands = int(source_scene.image.shape[-1])
-    if os.environ.get("FREQ_DUAL", "").strip() == "1":
-        bands *= 2
     args.bands = int(bands)
 
-    if os.environ.get("SPECTRAL_PCA", "").strip() not in ("", "0"):
-        compute_spectral_pca(
-            target_image, int(os.environ.get("SPECTRAL_PCA", "30")), seed=int(args.seed))
-    if os.environ.get("PRETRAIN_FE", "").strip() == "1":
-        latent_dim = train_target_autoencoder(
-            target_image, int(os.environ.get("PRETRAIN_FE_LATENT", "32")),
-            seed=int(args.seed))
-        bands += latent_dim
-        args.bands = int(bands)
-    if os.environ.get("FFT_AUG", "").strip() == "1":
-        compute_target_frequency(
-            target_image, int(args.patch_size), seed=int(args.seed))
     target_mask_full = np.linalg.norm(target_image, axis=-1) > 0
     if getattr(args, "use_gt_target_mask", False) or float(getattr(args, "target_gt_mix_ratio", 0.0)) != 0.0:
         raise RuntimeError("v7.1 strict UDA: target-GT training masks are forbidden")
     target_coordinates_all = coordinates_from_mask(target_mask_full)
-    if os.environ.get("MICROBLOCK_TARGET", "0").strip() == "1":
-        # Proposal 4: 2x2 micro-blocks from the image (no target GT), fixed pool size.
-        height, width = target_mask_full.shape
-        max_blocks = max(1, int(args.target_train_max_samples) // 4)
-        stride = max(1, int(np.sqrt((height * width) / max(1, max_blocks))))
-        blocks = []
-        for row in range(0, max(1, height - 1), stride):
-            for col in range(0, max(1, width - 1), stride):
-                if target_mask_full[row:row + 2, col:col + 2].all():
-                    blocks.append(((row, col), (row, col + 1),
-                                   (row + 1, col), (row + 1, col + 1)))
-                if len(blocks) >= max_blocks:
-                    break
-            if len(blocks) >= max_blocks:
-                break
-        coords = [pair for block in blocks for pair in block]
-        target_coordinates = np.asarray(coords, dtype=target_coordinates_all.dtype)
-        print(f"[MICROBLOCK] blocks={len(blocks)} coords={len(target_coordinates)}")
-    else:
-        subset = spatially_stratified_subset(
-            target_coordinates_all,
-            maximum=args.target_train_max_samples,
-            seed=args.seed + 17,
-            grid_size=args.target_sampling_grid,
-            stratified_fraction=args.target_sampling_stratified_fraction,
-        )
-        target_coordinates = target_coordinates_all[subset]
+    subset = spatially_stratified_subset(
+        target_coordinates_all,
+        maximum=args.target_train_max_samples,
+        seed=args.seed + 17,
+        grid_size=args.target_sampling_grid,
+        stratified_fraction=args.target_sampling_stratified_fraction,
+    )
+    target_coordinates = target_coordinates_all[subset]
     _distill_path = os.environ.get("DISTILL_TEACHER", "").strip()
     if _distill_path:
         import numpy as _np
@@ -1042,18 +946,6 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
         args._distill_prob = torch.from_numpy(_arr)
         args._distill_valid = torch.from_numpy(_arr.sum(1) > 0)
         print(f"[DISTILL] teacher loaded {_distill_path} matched={int(_vk.sum())}/{len(_rows)}")
-    _spec_path = os.environ.get("SPEC_TEACHER", "").strip()
-    if _spec_path:
-        import numpy as _np
-        _sd = _np.load(_spec_path)
-        _cmap = {tuple(_c): _i for _i, _c in enumerate(_sd["coords"].tolist())}
-        _rows = [_cmap.get(tuple(_c), -1) for _c in target_coordinates.tolist()]
-        _arr = _np.zeros((len(_rows), _sd["probs"].shape[1]), dtype=_np.float32)
-        _vk = _np.array(_rows) >= 0
-        _arr[_vk] = _sd["probs"][_np.array(_rows)[_vk]]
-        args._spec_teacher = torch.from_numpy(_arr)
-        args._spec_valid = torch.from_numpy(_arr.sum(1) > 0)
-        print(f"[SPEC-TEACHER] loaded {_spec_path} matched={int(_vk.sum())}/{len(_rows)}")
     print(f"[TARGET-MASK] image-derived unlabeled scene: {len(target_coordinates)}")
     neighbor_ids = build_neighbor_ids(
         target_coordinates,
@@ -1068,25 +960,6 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
         labels=source_train_labels,
         augment=True,
     )
-    # Optional diffusion generative augmentation (data-level only).
-    if os.environ.get("DIFFUSION_AUG", "").strip() == "1":
-        from diffusion_aug import build_synthetic_dataset
-
-        synthetic = build_synthetic_dataset(
-            source_scene.image,
-            source_train_coordinates,
-            source_train_labels,
-            target_image,
-            patch_size=int(args.patch_size),
-            num_classes=int(num_classes),
-            device=device,
-            seed=int(args.seed),
-            per_class=int(os.environ.get("DIFFUSION_PER_CLASS", "40")),
-            train_steps=int(os.environ.get("DIFFUSION_STEPS", "300")),
-        )
-        source_train_dataset = data.ConcatDataset([source_train_dataset, synthetic])
-        source_train_labels = np.concatenate([
-            source_train_labels, np.asarray(synthetic.labels, dtype=np.int64)])
     source_validation_dataset = (
         PatchDataset(
             source_scene.image,
@@ -1110,16 +983,6 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
     counts[counts == 0] = 1.0
     class_weights = (counts.mean() / counts) ** float(args.source_class_weight_power)
     class_weights = class_weights / class_weights.mean()
-    # Weak-class CE weighting (env gated, reuses the existing supervised loss).
-    _weak_env = os.environ.get("WEAK_CLASS_IDS", "").strip()
-    if _weak_env:
-        _weights = np.asarray(class_weights, dtype=np.float64).copy()
-        _factor = float(os.environ.get("WEAK_CLASS_WEIGHT", "1.5"))
-        for _class_id in [int(v) for v in _weak_env.split(",") if v.strip()]:
-            if 0 <= _class_id < len(_weights):
-                _weights[_class_id] *= _factor
-        _weights = _weights / _weights.mean()
-        class_weights = _weights
     source_sampler_power = float(args.source_sampler_power)
     sample_weights = (counts.mean() / counts[source_train_labels]) ** source_sampler_power
 
@@ -1213,12 +1076,6 @@ def build_target_evaluation_loader(
     valid = (ground_truth > 0) & (np.linalg.norm(target_image, axis=-1) > 0)
     coordinates = coordinates_from_mask(valid)
     labels = labels_at_coordinates(ground_truth, coordinates) - 1
-    if os.environ.get("SPECTRAL_PCA", "").strip() not in ("", "0"):
-        compute_spectral_pca(
-            target_image, int(os.environ.get("SPECTRAL_PCA", "30")), seed=0)
-    if os.environ.get("PRETRAIN_FE", "").strip() == "1":
-        train_target_autoencoder(
-            target_image, int(os.environ.get("PRETRAIN_FE_LATENT", "32")), seed=0)
     dataset = PatchDataset(
         target_image,
         coordinates,
@@ -1250,12 +1107,6 @@ def build_target_adaptation_loader(
     """
     valid = np.linalg.norm(target_image, axis=-1) > 0
     coordinates = coordinates_from_mask(valid)
-    if os.environ.get("SPECTRAL_PCA", "").strip() not in ("", "0"):
-        compute_spectral_pca(
-            target_image, int(os.environ.get("SPECTRAL_PCA", "30")), seed=0)
-    if os.environ.get("PRETRAIN_FE", "").strip() == "1":
-        train_target_autoencoder(
-            target_image, int(os.environ.get("PRETRAIN_FE_LATENT", "32")), seed=0)
     dataset = PatchDataset(
         target_image,
         coordinates,
@@ -1355,12 +1206,7 @@ def run_epoch(
 
         with torch.no_grad():
             if args.use_prat:
-                if (os.environ.get("CTX_CH", "0").strip() == "1" or os.environ.get("CTX_DERIV", "0").strip() == "1") and source_x.shape[1] > getattr(prat, "bands", 0):
-                    _pb = int(getattr(prat, "bands", source_x.shape[1]))
-                    _styled_main, prat_metadata = prat(source_x[:, :_pb], target_x[:, :_pb], style_strength)
-                    styled_source = torch.cat([_styled_main, source_x[:, _pb:]], dim=1)
-                else:
-                    styled_source, prat_metadata = prat(source_x, target_x, style_strength)
+                styled_source, prat_metadata = prat(source_x, target_x, style_strength)
             else:
                 styled_source = source_x
                 prat_metadata = zero_prat_metadata(source_x)
@@ -1374,36 +1220,10 @@ def run_epoch(
                 with autocast_context(device, args.amp):
                     teacher_target = teacher(target_x)
                 teacher_probability = reliable_output_probability(teacher_target)
-                if getattr(args, "_spec_teacher", None) is not None:
-                    _g = float(os.environ.get("SPEC_TEACHER_GAMMA", "0.2"))
-                    _ids_cpu = target_ids.detach().cpu()
-                    _st = args._spec_teacher[_ids_cpu].to(teacher_probability.device).float()
-                    _ok = args._spec_valid[_ids_cpu].to(teacher_probability.device)
-                    _st = _st * _ok[:, None].float()
-                    teacher_probability = ((1.0 - _g) * teacher_probability + _g * _st)
-                    teacher_probability = teacher_probability / teacher_probability.sum(
-                        dim=1, keepdim=True).clamp_min(1e-8)
                 if args.use_prototype_veto or args.use_target_prototypes:
                     teacher_probability = memory.refine_probabilities(
                         teacher_probability, teacher_target.features
                     )
-                if os.environ.get("KNN_PROP", "0").strip() == "1":
-                    with torch.no_grad():
-                        _f = F.normalize(teacher_target.features.float(), dim=1)
-                        _sim = _f @ _f.t()
-                        _sim.fill_diagonal_(-1e4)
-                        _k = min(int(os.environ.get("KNN_K", "5")), _sim.size(0) - 1)
-                        if _k > 0:
-                            _top = torch.topk(_sim, k=_k, dim=1)
-                            _w = torch.softmax(_top.values / 0.10, dim=1)
-                            _nb = teacher_probability[_top.indices]
-                            _prop = (_w[:, :, None] * _nb).sum(dim=1)
-                            _g = float(os.environ.get("KNN_GAMMA", "0.2"))
-                            teacher_probability = ((1.0 - _g) * teacher_probability
-                                                   + _g * _prop)
-                            teacher_probability = teacher_probability / teacher_probability.sum(
-                                dim=1, keepdim=True).clamp_min(1e-8)
-
         optimizer.zero_grad(set_to_none=True)
         with autocast_context(device, args.amp):
             set_runtime_domain("source")
@@ -1497,47 +1317,6 @@ def run_epoch(
                         teacher_target.features,
                         strong_probability,
                     )
-                if os.environ.get("PSEUDO_AUDIT", "0").strip() == "1":
-                    _nc = int(args.num_classes)
-                    _aud = getattr(memory, "_audit", None)
-                    if _aud is None or getattr(memory, "_audit_ep", -1) != epoch:
-                        if _aud is not None:
-                            _tot = float(_aud["w"].sum().item()) + 1e-9
-                            print(f"[PSEUDO-AUDIT] ep={_aud['ep']} steps={_aud['steps']} "
-                                  f"cand={[int(v) for v in _aud['cand'].tolist()]} "
-                                  f"accepted={[int(v) for v in _aud['acc'].tolist()]} "
-                                  f"weight_share={[round(float(v) / _tot, 3) for v in _aud['w']]}",
-                                  flush=True)
-                        _aud = {"ep": epoch, "steps": 0,
-                                "cand": torch.zeros(_nc), "acc": torch.zeros(_nc),
-                                "w": torch.zeros(_nc)}
-                        memory._audit = _aud
-                        memory._audit_ep = epoch
-                    with torch.no_grad():
-                        _tp_ = teacher_target.logits.argmax(1)
-                        _fp_ = reliability_batch.labels
-                        _stb_ = reliability_batch.stable_mask
-                        _rel_ = reliability_batch.reliability
-                        _aud["steps"] += 1
-                        _aud["cand"] += torch.bincount(_tp_, minlength=_nc).float().cpu()
-                        if bool(_stb_.any()):
-                            _sel_ = _fp_[_stb_]
-                            _aud["acc"] += torch.bincount(_sel_, minlength=_nc).float().cpu()
-                            _wgt_ = _rel_[_stb_].detach().pow(1.5).clamp_min(1e-4)
-                            _wacc = torch.zeros(_nc, dtype=_wgt_.dtype, device=_wgt_.device)
-                            _wacc.index_add_(0, _sel_, _wgt_)
-                            _aud["w"] += _wacc.float().cpu()
-                if (os.environ.get("PSEUDO_STATS", "0").strip() == "1"
-                        and getattr(memory, "_stats_ep", -1) != epoch):
-                    memory._stats_ep = epoch
-                    with torch.no_grad():
-                        _hard2 = reliability_batch.labels
-                        _soft2 = teacher_target.logits.detach().float().argmax(1)
-                        _dis_all = float(_hard2.ne(_soft2).float().mean().item())
-                        _stb2 = reliability_batch.stable_mask
-                        _dis_sel = float(_hard2[_stb2].ne(_soft2[_stb2]).float().mean().item()) if bool(_stb2.any()) else 0.0
-                        print(f"[HARDSOFT] ep={epoch} disagree_all={_dis_all:.4f} disagree_selected={_dis_sel:.4f}", flush=True)
-                # A perturbation test that does not reuse the stable_mask as evidence.
                 # This attenuates (does not hard-reject) pseudo-supervision when
                 # the prediction is brittle under a smooth spectral response change.
                 if args.independent_target_reweight:
@@ -1554,56 +1333,6 @@ def run_epoch(
                             reliability_batch.reliability = (
                                 reliability_batch.reliability *
                                 (0.4 + 0.6 * agreement_score).detach())
-                # P0: open-set virtual-class assignment (Sinkhorn with dustbin).
-                # Unknown-class target samples are removed from pseudo supervision
-                # instead of being forced into a shared class.
-                if os.environ.get("OPEN_SET_OT", "").strip() == "1":
-                    frac = float(os.environ.get("OPEN_SET_FRAC", "0.1"))
-                    if frac > 0.0:
-                        with torch.no_grad():
-                            teacher_log_prob = torch.log(
-                                teacher_probability.float().clamp_min(1e-8))
-                            assignment, unknown_mask = sinkhorn_assignment(
-                                teacher_log_prob,
-                                unknown_frac=frac,
-                                temperature=float(os.environ.get("OPEN_SET_TAU", "0.05")),
-                            )
-                            reliability_batch.stable_mask = (
-                                reliability_batch.stable_mask & (~unknown_mask))
-                            open_set_unknown = unknown_mask.float().mean()
-                # P5: class-pair margin exclusion for pseudo labels.
-                p5_margin = float(os.environ.get("P5_MARGIN", "0"))
-                p5_pairs_env = os.environ.get("P5_PAIRS", "").strip()
-                if p5_margin > 0.0 and p5_pairs_env:
-                    pairs = []
-                    for part in p5_pairs_env.split(";"):
-                        if "," in part:
-                            left, right = part.split(",")[:2]
-                            pairs.append((int(left), int(right)))
-                    if pairs:
-                        log_prob = torch.log(teacher_probability.float().clamp_min(1e-8))
-                        labels_now = reliability_batch.labels
-                        exclude = torch.zeros_like(reliability_batch.stable_mask)
-                        for left, right in pairs:
-                            pair_mask = labels_now.eq(left) | labels_now.eq(right)
-                            margin = (log_prob[:, left] - log_prob[:, right]).abs()
-                            exclude = exclude | (pair_mask & margin.lt(p5_margin))
-                        reliability_batch.stable_mask = reliability_batch.stable_mask & (~exclude)
-                # Plan 5: late-phase weak-class secondary rescue (epoch >= start).
-                p5_late_start = int(os.environ.get("P5_LATE_START", "0"))
-                p5_late_quota = int(os.environ.get("P5_LATE_QUOTA", "0"))
-                if (p5_late_start > 0 and p5_late_quota > 0 and epoch >= p5_late_start
-                        and reliability_batch.labels.numel() > 0):
-                    old_quota = memory.pseudo_min_per_class
-                    memory.pseudo_min_per_class = p5_late_quota
-                    try:
-                        thresholds = memory.class_thresholds()[reliability_batch.labels]
-                        reliability_batch.stable_mask = memory._min_class_quota_mask(
-                            reliability_batch.labels, reliability_batch.reliability,
-                            reliability_batch.confidence, reliability_batch.margin,
-                            thresholds, reliability_batch.stable_mask, target_ids)
-                    finally:
-                        memory.pseudo_min_per_class = old_quota
             else:
                 fallback_probability = F.softmax(source_output.logits.detach().float(), dim=1)
                 reliability_batch = memory.empty_batch(fallback_probability)
@@ -1613,28 +1342,7 @@ def run_epoch(
         # STAGE2_GATING=1 -> full signals (conf x view x spatial x proto margin)
         # STAGE2_GATING=2 -> Stage-2b: prototype margin only, max downweight beta,
         #                    applied to CORAL + CCA only (not LMMD).
-        stage2_mode = os.environ.get("STAGE2_GATING", "").strip()
-        stage2_gating = stage2_mode in ("1", "2")
         stage2_weights = None
-        if (
-            stage2_gating
-            and target_adaptation
-            and teacher_target is not None
-            and reliability_batch is not None
-            and reliability_batch.labels.numel() > 0
-        ):
-            with torch.no_grad():
-                stage2_weights = target_credibility(
-                    teacher_target.features,
-                    memory.source_prototypes,
-                    memory.source_valid,
-                    reliability_batch.confidence,
-                    reliability_batch.reliability,
-                    epoch=epoch,
-                    warmup_epochs=int(os.environ.get("STAGE2_WARMUP", "10")),
-                    mode=("proto" if stage2_mode == "2" else "full"),
-                    beta=float(os.environ.get("STAGE2_BETA", "0.25" if stage2_mode == "2" else "1.0")),
-                )
 
         with autocast_context(device, args.amp):
             metric_loss = source_metric_loss(
@@ -1645,31 +1353,10 @@ def run_epoch(
             )
             if target_adaptation:
                 assert target_output is not None and strong_target_output is not None and teacher_target is not None
-                if os.environ.get("CROSS_MIXUP", "0").strip() == "1":
-                    _lam = float(np.random.beta(0.3, 0.3))
-                    _mix_x = _lam * source_x + (1.0 - _lam) * strong_target
-                    _mix_logits = student(_mix_x).logits
-                    _w = reliability_batch.stable_mask.float()
-                    _mix_src = F.cross_entropy(_mix_logits, source_y, weight=class_weights,
-                                               label_smoothing=args.label_smoothing)
-                    _tgt_ce = F.cross_entropy(_mix_logits, reliability_batch.labels, reduction="none")
-                    _mix_tgt = (_tgt_ce * _w).sum() / _w.sum().clamp_min(1.0)
-                    mixed_aux = 0.1 * (_lam * _mix_src + (1.0 - _lam) * _mix_tgt)
-                else:
-                    mixed_aux = source_loss.new_tensor(0.0)
-                _pseudo_logits = strong_target_output.logits
-                if (os.environ.get("DHS_HEAD", "0").strip() == "1"
-                        and hasattr(student, "aux_classifier")):
-                    _pseudo_logits = student.aux_classifier(strong_target_output.features)
+                mixed_aux = source_loss.new_tensor(0.0)
                 pseudo_loss = memory.weighted_pseudo_loss(
-                    _pseudo_logits, reliability_batch
+                    strong_target_output.logits, reliability_batch
                 )
-                if os.environ.get("CLUSTER_PSEUDO", "0").strip() == "1":
-                    _cl = memory.cluster_pseudo_labels(teacher_target.features)
-                    if _cl is not None:
-                        _w = reliability_batch.stable_mask.float()
-                        _ce = F.cross_entropy(strong_target_output.logits, _cl, reduction="none")
-                        pseudo_loss = pseudo_loss + 0.1 * (_ce * _w).sum() / _w.sum().clamp_min(1.0)
                 teacher_losses = teacher_consistency_losses(
                     strong_target_output, teacher_target, reliability_batch.reliability
                 )
@@ -1694,18 +1381,10 @@ def run_epoch(
                     reliability_batch.labels, reliability_batch.stable_mask,
                     reliability_batch.reliability, memory.num_classes,
                     min_samples=int(args.lmmd_min_samples),
-                    extra_weights=(stage2_weights if stage2_mode == "1" else None))
+                    extra_weights=None)
             coral_term = source_loss.new_tensor(0.0)
             if args.lambda_coral > 0.0 and maturity_factor > 0.0 and target_adaptation and target_output is not None:
-                coral_term = (
-                    coral_loss_weighted(source_output.features, target_output.features, stage2_weights)
-                    if stage2_weights is not None
-                    else (class_conditional_coral(source_output.features, source_y,
-                                    target_output.features, reliability_batch.labels,
-                                    reliability_batch.stable_mask, memory.num_classes)
-                          if os.environ.get("CLASS_CORAL", "0").strip() == "1"
-                          else coral_loss(source_output.features, target_output.features))
-                )
+                coral_term = coral_loss(source_output.features, target_output.features)
             # Label-free maturity and warmup gates are applied to all aligners.
             lmmd_time = (alignment_active_epochs if args.align_maturity_gate
                          else epoch - args.lmmd_start_epoch + 1)
@@ -1739,57 +1418,6 @@ def run_epoch(
             cca_lambda *= maturity_factor
 
             soft_lambda = float(getattr(args, "lambda_soft_consistency", 0.12))
-            if os.environ.get("TEACHER_SOFT_DECAY", "").strip() == "1" and epoch > 30:
-                ratio = min(1.0, (epoch - 30) / 20.0)
-                soft_lambda = soft_lambda * (1.0 - 0.67 * ratio)
-            if os.environ.get("ALIGN_COVERAGE_SCALE", "0").strip() == "1":
-                cov = float(reliability_batch.stable_mask.float().mean().item())
-                cov_factor = min(1.0, max(0.5, 0.5 + cov))
-                effective_coral_lambda *= cov_factor
-                effective_lmmd_lambda *= cov_factor
-                cca_lambda *= cov_factor
-            if (os.environ.get("LEARNABLE_ALIGN_WEIGHTS", "0").strip() == "1"
-                    and hasattr(student, "align_weight_logits")):
-                w = torch.softmax(student.align_weight_logits.float(), dim=0) * 3.0
-                effective_coral_lambda *= float(w[0].detach().item())
-                effective_lmmd_lambda *= float(w[1].detach().item())
-                cca_lambda *= float(w[2].detach().item())
-            _supcon_w = (float(os.environ.get("SUPCON_W", "1.0"))
-                         if os.environ.get("SUPCON", "0").strip() == "1" else 0.0)
-            supcon_term = (supcon_loss(source_output.features, source_y)
-                           if _supcon_w > 0.0 else source_loss.new_tensor(0.0))
-            _bnm_w = 0.0
-            bnm_term = source_loss.new_tensor(0.0)
-            if os.environ.get("BNM", "0").strip() == "1" and target_output is not None:
-                _bnm_ramp = min(1.0, max(0.0, (epoch - int(os.environ.get("BNM_START", "5")) + 1)
-                                     / max(1, int(os.environ.get("BNM_RAMP", "10")))))
-                _bnm_w = float(os.environ.get("BNM_W", "0.15")) * _bnm_ramp
-                _probs = torch.softmax(target_output.logits.float(), dim=1)
-                _sv = torch.linalg.svdvals(_probs)
-                bnm_term = -_sv.sum() / float(_probs.size(0))
-            _tcd_w = 0.0
-            tcd_term = source_loss.new_tensor(0.0)
-            if os.environ.get("TCD", "0").strip() == "1" and target_output is not None and target_adaptation:
-                _tcd_cls = {int(x) for x in os.environ.get("TCD_CLASSES", "5,0").split(",") if x.strip()}
-                _tcd_thr = float(os.environ.get("TCD_THR", "0.75"))
-                _tcd_start = int(os.environ.get("TCD_START", "10"))
-                _tcd_ramp = max(1, int(os.environ.get("TCD_RAMP", "15")))
-                _tcd_prog = min(1.0, max(0.0, (epoch - _tcd_start + 1) / _tcd_ramp))
-                _tprob = teacher_probability if "teacher_probability" in dir() else None
-                if _tprob is not None and _tcd_prog > 0.0:
-                    _conf, _pl = _tprob.max(dim=1)
-                    _sel = _conf >= _tcd_thr
-                    if _tcd_cls:
-                        _cmsk = torch.zeros_like(_pl, dtype=torch.bool)
-                        for _c in _tcd_cls:
-                            _cmsk = _cmsk | _pl.eq(_c)
-                        _sel = _sel & _cmsk
-                    if int(_sel.sum()) >= 8:
-                        _feat = F.normalize(strong_target_output.features.float(), dim=1)[_sel]
-                        _tcd_label = _pl[_sel]
-                        tcd_term = supcon_loss(_feat, _tcd_label,
-                                               temperature=float(os.environ.get("TCD_TEMP", "0.1")))
-                        _tcd_w = float(os.environ.get("TCD_W", "0.2")) * _tcd_prog
             _distill_w = 0.0
             distill_term = source_loss.new_tensor(0.0)
             if (os.environ.get("DISTILL_TEACHER", "").strip()
@@ -1817,9 +1445,6 @@ def run_epoch(
                 + cca_lambda * cca_loss
                 + pseudo_ramp * args.lambda_pseudo * pseudo_loss
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
-                + _supcon_w * supcon_term
-                + _bnm_w * bnm_term
-                + _tcd_w * tcd_term
                 + _distill_w * distill_term
             )
 
@@ -1842,47 +1467,11 @@ def run_epoch(
                 }
                 family_totals_map = family_totals(family_values)
 
-        _spgtr_on = os.environ.get("SPGTR", "0").strip() == "1"
-        if _spgtr_on:
-            _src_group = (source_loss
-                          + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
-                          + args.lambda_spectral_aux * spectral_aux)
-            _adapt_group = total_loss - _src_group
-            _params = [p for p in student.parameters() if p.requires_grad]
-            _gs = torch.autograd.grad(scaler.scale(_src_group), _params,
-                                      retain_graph=True, allow_unused=True)
-            _gu = torch.autograd.grad(scaler.scale(_adapt_group), _params,
-                                      retain_graph=False, allow_unused=True)
-            _names = [n for n, p in student.named_parameters() if p.requires_grad]
-            _cls_src_only = os.environ.get("SPGTR_CLS_SRC_ONLY", "1").strip() == "1"
-            _conf_cnt, _tot_cnt = 0, 0
-            with torch.no_grad():
-                for _p, _a, _b, _n in zip(_params, _gs, _gu, _names):
-                    _a = torch.zeros_like(_p) if _a is None else _a
-                    _b = torch.zeros_like(_p) if _b is None else _b
-                    if _cls_src_only and _n.startswith("classifier."):
-                        _g = _a
-                    else:
-                        _dot = (_a * _b).sum()
-                        _tot_cnt += 1
-                        if _dot < 0:
-                            _conf_cnt += 1
-                            _b = _b - (_dot / (_a.pow(2).sum() + 1e-12)) * _a
-                        _g = _a + _b
-                    _p.grad = _g
-            _conflict_ratio = _conf_cnt / max(1, _tot_cnt)
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(student.parameters(), args.grad_clip)
-            scaler.step(optimizer)
-            scaler.update()
-            if os.environ.get("SPGTR_LOG", "1").strip() == "1":
-                print(f"[SPGTR] conflict_ratio={_conflict_ratio:.3f} cls_src_only={_cls_src_only}", flush=True)
-        else:
-            scaler.scale(total_loss).backward()
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(student.parameters(), args.grad_clip)
-            scaler.step(optimizer)
-            scaler.update()
+        scaler.scale(total_loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(student.parameters(), args.grad_clip)
+        scaler.step(optimizer)
+        scaler.update()
         if getattr(args, "use_ema_teacher", True):
             update_ema(student, teacher, args.ema_decay)
         else:
@@ -1932,30 +1521,6 @@ def run_epoch(
     })
     return metrics
 
-_RECORDED_ENV_KEYS = (
-    "ABL_POOL_CENTER_SIZE", "ADAPTIVE_CREATE_SIM", "ADAPTIVE_MEMORY", "ALIGN_COVERAGE_SCALE",
-    "ALIGN_MATURITY_GATE", "AMPLITUDE_OVERRIDE", "AMP_BF16", "ANCHOR_MODE", "ASPP_DILATIONS",
-    "BACKBONE", "BNM", "BNM_RAMP", "BNM_START", "BNM_W", "BOUNDED_CLASS_FLOOR", "CCA_DIAG",
-    "CLASS_CORAL", "CLUSTER_PSEUDO", "CROSS_MIXUP", "CRRE", "CTX_CH", "CTX_DERIV", "CTX_EXTRA_CH",
-    "CTX_W", "CTX_WIN", "CURRICULUM_CONF", "CURRICULUM_EXTRA", "CURRICULUM_WARM", "DHS_HEAD",
-    "DIFFUSION_AUG", "DIFFUSION_PER_CLASS", "DIFFUSION_STEPS", "DSBN", "EDGE_ENHANCE", "EDGE_GAIN",
-    "EMA_SCHEDULE", "FFT_AUG", "FFT_AUG_BETA", "FREQ_AUG_OFF", "FREQ_DUAL", "FUSION_LOGIT_MIX",
-    "FUSION_NO_AVG_FALLBACK", "KNN_GAMMA", "KNN_K", "KNN_PROP", "LEARNABLE_ALIGN_WEIGHTS",
-    "LEARNABLE_FUSION_DELTA", "LEARNABLE_POOL_TEMP", "LOOKAHEAD", "LOOKAHEAD_ALPHA", "LOOKAHEAD_K",
-    "LOSS_ABL", "MICROBLOCK_TARGET", "MIXUP_AUG", "MIXUP_PROB", "MPROTO", "MPROTO_K",
-    "MULTISCALE_PATCH", "MULTISCALE_SIZES", "NORMALIZE_MODE_OVERRIDE", "OPEN_SET_FRAC",
-    "OPEN_SET_OT", "OPEN_SET_TAU", "P4_FILTER", "P4_FILTER_MAP", "P4_MOMENTUM", "P4_STATS",
-    "P5_LATE_QUOTA", "P5_LATE_START", "P5_MARGIN", "P5_PAIRS", "P6_BOOST", "P6_CLASSES", "P6_LOWK",
-    "P6_PROB", "PATCH_SIZE_OVERRIDE", "PRETRAIN_FE", "PRETRAIN_FE_LATENT", "PROB_MOMENTUM",
-    "PROTOTYPE_STABILITY_RATE", "PSEUDO_AUDIT", "PSEUDO_CLASS_W", "PSEUDO_MODE_OVERRIDE",
-    "PSEUDO_STATS", "SOURCE_SPATIAL", "SOURCE_SPATIAL_GRID", "SP3D", "SP3D_W", "SPECTRAL_PCA",
-    "SPEC_TEACHER", "SPEC_TEACHER_GAMMA", "SPGTR", "SPGTR_CLS_SRC_ONLY", "SPGTR_LOG", "STAGE2_BETA",
-    "STAGE2_GATING", "STAGE2_WARMUP", "SUPCON", "SUPCON_W", "TCD", "TCD_CLASSES", "TCD_RAMP",
-    "TCD_START", "TCD_TEMP", "TCD_THR", "TCD_W", "TEACHER_SOFT_DECAY", "TGT_SCALE_PAD_FIX",
-    "WEAK_CLASS_IDS", "WEAK_CLASS_WEIGHT"
-)
-
-
 def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     """Effective (post-override) configuration actually used by this run."""
     lambda_keys = (
@@ -1993,7 +1558,7 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         "noop_switches_requested": dict(
             getattr(args, "requested_noop_switches", {})
         ),
-        "env": {key: os.environ.get(key, "") for key in _RECORDED_ENV_KEYS},
+        "env": {},
     }
     return snapshot
 
@@ -2047,64 +1612,8 @@ def audit_runtime_config(args: argparse.Namespace, run_dir: Path) -> dict[str, A
 
 
 
-class LookaheadOptimizer(torch.optim.Optimizer):
-    """Scheme 1 proxy: flat-minima generalization via Lookahead slow weights."""
-
-    def __init__(self, base_optimizer, k: int = 5, alpha: float = 0.5):
-        self.base = base_optimizer
-        self.k = max(1, int(k))
-        self.alpha = float(alpha)
-        self._count = 0
-        self._slow = [p.detach().clone() for group in base_optimizer.param_groups for p in group["params"]]
-        defaults = {}
-        super().__init__(base_optimizer.param_groups, defaults)
-
-    def zero_grad(self, set_to_none: bool = True):
-        self.base.zero_grad(set_to_none=set_to_none)
-
-    def step(self, closure=None):
-        loss = self.base.step(closure)
-        self._count += 1
-        if self._count % self.k == 0:
-            params = [p for group in self.base.param_groups for p in group["params"]]
-            with torch.no_grad():
-                for p, slow in zip(params, self._slow):
-                    slow.mul_(1.0 - self.alpha).add_(p, alpha=self.alpha)
-                    p.copy_(slow)
-        return loss
-
-
 def train(args: argparse.Namespace) -> dict[str, Any]:
     args = apply_ablation_profile(args)
-    # Tooling-only loss ablation (does not affect the default configuration).
-    # LOSS_ABL="scale_pair,center_pair,source_metric,..." zeroes the matching
-    # terms so the same data/seed/config can be compared term by term.
-    _loss_drop = {
-        part.strip().lower()
-        for part in os.environ.get("LOSS_ABL", "").split(",")
-        if part.strip()
-    }
-    if _loss_drop:
-        if "source_metric" in _loss_drop:
-            args.lambda_source_metric = 0.0
-        if "soft_consistency" in _loss_drop:
-            args.lambda_soft_consistency = 0.0
-        if "cca" in _loss_drop:
-            args.lambda_cca = 0.0
-        if "coral" in _loss_drop:
-            args.lambda_coral = 0.0
-        if "lmmd" in _loss_drop:
-            args.lambda_lmmd = 0.0
-        if "style_supervision" in _loss_drop:
-            args.lambda_style_supervision = 0.0
-        if "spectral_aux" in _loss_drop:
-            args.lambda_spectral_aux = 0.0
-        if "style_pair" in _loss_drop:
-            args.lambda_style_pair = 0.0
-        if "scale_mi" in _loss_drop:
-            args.lambda_scale_mi = 0.0
-        if "pseudo" in _loss_drop:
-            args.lambda_pseudo = 0.0
     # Stage-1 controlled overrides (applied AFTER the ablation profile, so a
     # single environment variable can change exactly one factor).
     _pseudo_override = os.environ.get("PSEUDO_MODE_OVERRIDE", "").strip().lower()
@@ -2116,10 +1625,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if _normalize_override in ("l2", "median"):
         args._normalize_mode_override = _normalize_override
         print(f"[stage1] normalize_mode override -> {_normalize_override}")
-    _amplitude_override = os.environ.get("AMPLITUDE_OVERRIDE", "").strip()
-    if _amplitude_override in ("0", "1"):
-        args.amplitude_channel = _amplitude_override == "1"
-        print(f"[stage1] amplitude_channel override -> {args.amplitude_channel}")
     # Patch-size experiment (docx 3.4 / 4.3). CenterGuidedPooling window is
     # adapted to the patch: 3->1 (centre pixel), 5->3, >=7->5, so the centre
     # descriptor does not degenerate into global average pooling.
@@ -2232,7 +1737,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         feature_dim=args.projection_dim,
         neighbor_ids=loaders["neighbor_ids"],
         device=device,
-        probability_momentum=float(os.environ.get("PROB_MOMENTUM", "0.92")),
+        probability_momentum=0.92,
         feature_momentum=0.94,
         target_prior_momentum=0.985,
         num_subprototypes=args.cempa_num_subprototypes,
@@ -2264,10 +1769,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     optimizer = AdamW(student.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    if os.environ.get("LOOKAHEAD", "0").strip() == "1":
-        optimizer = LookaheadOptimizer(optimizer, k=int(os.environ.get("LOOKAHEAD_K", "5")),
-                                       alpha=float(os.environ.get("LOOKAHEAD_ALPHA", "0.5")))
-        print("[lookahead] enabled k=5 alpha=0.5")
     scaler = make_grad_scaler(args.amp and device.type == "cuda")
     candidates: list[dict[str, Any]] = []
     log_path = run_dir / "training_log.jsonl"
@@ -2296,13 +1797,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
 
     alignment_state = {'active_epochs': 0, 'first_epoch': None}
     start_time = time.time()
-    base_pseudo_confidence = float(getattr(args, "pseudo_confidence", memory.pseudo_confidence))
     for epoch in range(1, args.epochs + 1):
-        # Plan 6: easy-to-hard pseudo-label confidence curriculum (env gated).
-        if os.environ.get("CURRICULUM_CONF", "").strip() == "1":
-            warm = max(1, int(os.environ.get("CURRICULUM_WARM", "20")))
-            extra = float(os.environ.get("CURRICULUM_EXTRA", "0.03"))
-            memory.pseudo_confidence = base_pseudo_confidence + extra * max(0.0, 1.0 - (epoch - 1) / warm)
         if (
             args.pseudo_mode != "off"
             and epoch >= args.pseudo_start_epoch
@@ -2310,8 +1805,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             and hasattr(memory, "refresh_clean_mask")
         ):
             memory.refresh_clean_mask()
-        if os.environ.get("EMA_SCHEDULE", "1").strip() == "1":
-            args.ema_decay = min(0.999, 0.99 + 0.009 * (epoch / max(1, args.epochs)))
+        args.ema_decay = min(0.999, 0.99 + 0.009 * (epoch / max(1, args.epochs)))
         metrics = run_epoch(
             epoch=epoch,
             total_epoch_index=epoch - 1,
