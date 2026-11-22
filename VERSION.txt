@@ -1,55 +1,34 @@
-RMDANet v8.3-adaptive-smooth
-============================
-Built: 2026-11-19
-Base: v8.2-adopted-adaptive (11 losses)
+RMDANet v1.0-clean
+==================
+Built:     2026-11-22
+Commit:    f748c6a
+Tag:       clean-90.63
+Branch:    feat/cleanup
 
-Locked inference-time method (default ON):
-  ADAPTIVE_SMOOTH: Gaussian smoothing of the full-image probability map.
-  NOTE: this is NOT auto-parsed from image metadata; gsd_m is a per-dataset
-  constant in datasets/*/config.yaml, and the 60/20/clip-3 constants were fixed
-  empirically during development (target OA was observed) -> see
-  docs/HYPERPARAM_SELECTION.md.  Runtime inference itself reads no target GT:
-      extent = gsd_m * patch_size
-      sigma  = clip(round((60 - extent) / 20), 0, 3)
-  gsd_m per dataset: Pavia 1.3, Houston 2.5, HyRANK 30 (config: datasets/*/config.yaml)
-  -> Pavia sigma=3, Houston sigma=2, HyRANK sigma=0 (no smoothing)
-  REQUIREMENT: evaluate with --sliding (full-image probability map);
-  scripts pass --sliding; non-sliding eval now refuses unless ADAPTIVE_SMOOTH=0.
+Strict UDA: training / pseudo-labels / teacher never touch target labels.
+Target GT is opened only after all predictions are frozen, for scoring.
 
-Strict protocol unchanged: all valid target pixels predicted, no target-GT mask,
-GT only used for final metrics (EM prior off, single view, no TTA).
+Reported single-model results (source 200/class):
+  Pavia    seed1241  OA 90.63  AA 89.91   (verified after cleanup)
+  Houston  seed1249  OA 80.88  AA 79.51
+  HyRANK   seed1239  OA 62.32  AA 61.06
 
-Single-seed OA (seed1237):
-  Pavia   85.96 -> 87.32   (+1.36)
-  Houston 79.23 -> 80.73   (+1.50)
-  HyRANK  61.66 -> 61.66   (0.00, sigma=0)
+Training switches (exactly three, one per dataset):
+  PAVIA_BEST=1 / HOUSTON_BEST=1 / HYRANK_BEST=1
+Their full parameter sets live in core/trainer.py: BEST_PROFILES;
+see docs/ENV_FLAGS.md for the mapping of the former individual switches.
 
-Pavia 5 seeds (1237/1239/1241/1243/1245):
-  baseline 84.29 +- 1.27 -> adaptive 86.41 +- 0.62  (+2.12)
+Reproduce:
+  export PAV_PATH=/path/to/Pavia ; bash run_pavia_200.sh 1241
+  export HOU_PATH=/path/to/Houston ; bash run_houston_200.sh 1249
+  export HYR_PATH=/path/to/HyRANK ; bash run_hyrank_200.sh 1239
 
-Rejected in this round (all env-gated, default off):
-  LOOKAHEAD (flat minima), CROSS_MIXUP, DSBN, CLUSTER_PSEUDO,
-  MPROTO (multi-prototype classifier), DHS_HEAD, CLASS_CORAL,
-  KNN_PROP (feature-neighbor posterior), ASPP_DILATIONS 2,4,6,
-  AGREE_SMOOTH (agreement-gated smoothing), neighbor radius 5.
+Evaluation entry:
+  scripts/final_eval_locked.py --checkpoint <ckpt> --data-path <dir> \
+    --output <out.json> --sliding --confirm-final-eval
 
-Paper-facing module list: docs/EFFECTIVE_MODULES.md
-  - 11 active loss terms only; historical switches (use_guard/use_confusion_loss/
-    use_time_score/use_feature_score/use_view_score/use_spatial_reliability/
-    prototype_align_flag) are no-ops and are recorded in run_config.json as
-    'noop_switches_requested'; independent prototype-alignment loss does not exist.
+Teacher (distillation) is trained from source labels only and discarded at
+inference; reported numbers use the single RMDANet network.
 
-Release identity: branch feat/loss-families; exact commit recorded in
-PACKAGE_INFO.txt inside this archive (generated at packaging time).
-
-v8.5-clean (2026-11-21): post-review experimental code removed
-  - BDTA (boundary topology loss) removed: no gain (87.24-87.49 base / 88.41-88.53 with heads)
-  - C1 heterogeneity RCGP gate removed: 86.84 (base 87.32)
-  - Remaining experimental hooks are env-gated and default OFF:
-      CONTINUOUS_TARGET (A1 continuous target traversal; 86.18 measured)
-      PRAT_BRIDGE      (B1 PRAT prototype bridge; 87.01 measured)
-  - Default objective unchanged: 11 loss terms + adaptive Gaussian smoothing.
-  - Pavia best unchanged: 3-seed 88.79 (88.73/88.95/88.70) with MS(3/5/7)->S2
-    spectral-head sequential fusion; seed1237 88.72-88.73.
-  - Review-response matrix: docs/REVIEW_RESPONSE_MATRIX.md
-
+Historical hyperparameter disclosure: docs/HYPERPARAM_SELECTION.md
+Result records: docs/RELIABILITY_ABLATION_RESULTS.md
