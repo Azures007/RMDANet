@@ -1610,13 +1610,13 @@ def audit_runtime_config(args: argparse.Namespace, run_dir: Path) -> dict[str, A
 
 
 BEST_PROFILES = {
-    "pavia": dict(patch_size=5, pool_center_size=3, epochs=100,
+    "pavia": dict(patch_size=5, pool_center_size=3, pool_alpha_logit=-4.0, epochs=100,
                   source_samples_per_class=200, pseudo_mode="history",
                   use_probability_history=True, distill_w=0.5),
-    "houston": dict(patch_size=7, pool_center_size=5, epochs=50,
+    "houston": dict(patch_size=7, pool_center_size=5, pool_alpha_logit=-4.0, epochs=50,
                     source_samples_per_class=200, pseudo_mode="history",
                     use_probability_history=True, distill_w=0.0),
-    "hyrank": dict(patch_size=5, pool_center_size=3, epochs=50,
+    "hyrank": dict(patch_size=5, pool_center_size=3, pool_alpha_logit=-4.0, epochs=50,
                    source_samples_per_class=200, pseudo_mode="current",
                    use_probability_history=False, distill_w=0.5),
 }

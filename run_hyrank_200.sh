@@ -13,7 +13,6 @@ PY=${PY:-python}
 ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 export CUDA_VISIBLE_DEVICES=$GPU
-export DRSE_ALPHA_LOGIT=-4.0
 
 TEACHER="teacher_hyrank_s${SEED}.npz"
 echo "==== teacher: source-supervised MS/S2 spectral experts (200/class) ===="

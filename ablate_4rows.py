@@ -60,16 +60,12 @@ def apply_ablate(args):
     else:
         args.pooling_mode = "gap"
 
-    # RCGP (Residual Center-Guided Pooling) settings: a sub-module inside the
-    # spatial branch of DRSE, not DRSE itself.  Center window can be overridden
-    # per dataset through ABL_POOL_CENTER_SIZE (tooling only, model untouched).
-    args.pool_center_size = int(os.environ.get("ABL_POOL_CENTER_SIZE", getattr(args, "pool_center_size", 5)))
+    # RCGP (Residual Center-Guided Pooling): center window comes from the
+    # dataset config; BEST_PROFILES may override it for the reported runs.
+    args.pool_center_size = int(getattr(args, "pool_center_size", 5))
     args.pool_temperature = 0.30
     args.pool_gate_init = "0.6,0.3,0.1"
     args.pool_residual = True
-    alpha_override = os.environ.get("DRSE_ALPHA_LOGIT")
-    if alpha_override is not None:
-        args.pool_alpha_logit = float(alpha_override)
 
     if row["fusion"] in ("reliable", "bidirectional"):
         args.spectral_fusion_mode = row["fusion"]

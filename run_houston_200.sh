@@ -12,7 +12,6 @@ PY=${PY:-python}
 ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 export CUDA_VISIBLE_DEVICES=$GPU
-export DRSE_ALPHA_LOGIT=-4.0
 
 TAG="houston_200_seed${SEED}"
 echo "==== train: HOUSTON_BEST profile ===="
