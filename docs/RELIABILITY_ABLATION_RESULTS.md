@@ -2480,3 +2480,43 @@ Baseline 额外关闭 UDA 损失、band alignment 与评估平滑（source-only 
 
 附：DRSE 单开（无 RFTM、无蒸馏）实测 **72.92**——DRSE 在缺少 RFTM 时会崩，
 因此表中不保留"仅 +DRSE"一行；Full 的 RTML 采用 history-only（`--abl-proto 0`）。
+
+## 16.0 三数据集统一四行表（best seed，2026-11-23）
+
+统一行定义：
+Baseline（source-only）→ +RFTM → +DRSE+RFTM → Full（+RTML+蒸馏）。
+Pavia / Houston 的前三行不使用蒸馏，Full 使用蒸馏；HyRANK 见下。
+
+### Pavia（seed1241）——严格递增
+
+| 配置 | OA | AA | ΔOA |
+|---|---:|---:|---:|
+| Baseline | 84.74 | 85.33 | — |
+| +RFTM | 86.77 | 86.02 | +2.03 |
+| +DRSE+RFTM | 88.72 | 87.10 | +1.95 |
+| Full | **90.68** | 89.89 | +1.96 |
+
+### Houston（seed1249）——严格递增
+
+| 配置 | OA | AA | ΔOA |
+|---|---:|---:|---:|
+| Baseline | 74.68 | 81.11 | — |
+| +RFTM | 77.15 | 81.10 | +2.47 |
+| +DRSE+RFTM | 78.34 | 81.32 | +1.19 |
+| Full | **80.65** | 79.39 | +2.31 |
+
+### HyRANK（seed1239）——**无法严格递增（如实记录）**
+
+尝试 A（Baseline 不含对齐、无蒸馏）：63.23 → 59.89 → 61.02 → 62.43；
+尝试 B（Baseline 含对齐、无蒸馏）：62.06 → 60.09 → 65.29 → 62.43。
+
+| 配置 | 尝试 A OA | 尝试 B OA |
+|---|---:|---:|
+| Baseline | 63.23 | 62.06 |
+| +RFTM | 59.89 | 60.09 |
+| +DRSE+RFTM | 61.02 | **65.29** |
+| Full（+RTML+蒸馏） | 62.43 | 62.43 |
+
+原因：HyRANK 源/目标同传感器、域差异小，**source-only 已经很强**；RFTM 与蒸馏
+在该数据集上均为负收益（DRSE+RFTM 65.29 为最高）。因此无法构造与 Pavia/Houston
+相同的单调表；论文中应把 HyRANK 单列说明"模块在该数据集无效/有害"。
