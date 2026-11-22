@@ -2320,3 +2320,31 @@ HyRANK 同 seed 均值 60.18→60.38（**+0.2，噪声级，不能算有害**—
 
 **结论**：200/类（+140~+960 标签）对三个数据集均有小幅正收益；
 Pavia 8-seed **89.81**（最高 90.63）、Houston **80.05**、HyRANK **61.10**。
+
+## 13.2 三数据集复现脚本与配置（2026-11-22）
+
+新增一键脚本（仓库根目录）：
+
+| 脚本 | 用法 | 复现目标 |
+|---|---|---|
+| `run_pavia_200.sh` | `PAV_PATH=/data/Pavia bash run_pavia_200.sh 1241` | **90.63**（seed1241） |
+| `run_houston_200.sh` | `HOU_PATH=/data/Houston bash run_houston_200.sh 1249` | **80.88**（seed1249） |
+| `run_hyrank_200.sh` | `HYR_PATH=/data/HyRANK bash run_hyrank_200.sh 1239` | **62.32**（seed1239） |
+
+各自配置：
+
+| 项 | Pavia | Houston | HyRANK |
+|---|---|---|---|
+| 源标签 | 200/类（1,400） | 200/类（1,400） | 200/类（2,400） |
+| patch / center | **5 / 3** | 7 / 5（config） | 5 / 3（config） |
+| epochs | **100** | 50（config） | 50（config） |
+| pseudo_mode | history | history（config） | current（config） |
+| 光谱专家蒸馏 | ✅ `W=0.5` | ❌ | ✅ `W=0.5` |
+| 推理 | 单模型（仅 RMDANet） | 单模型 | 单模型 |
+| 评估 | 全像元 + 自适应平滑 | 同 | 同 |
+
+`make_distill_teacher.py` 已改为**不依赖 checkpoint**（只读数据 + 源标签），
+传 `--dataset/--data-path/--seed/--spc` 即可生成 teacher。
+
+验证：Pavia seed1241 用该脚本复现 **OA 90.63 / AA 89.91**（与记录一致）；
+Houston seed1249 复现 **80.88**；HyRANK seed1239 正在验证。
