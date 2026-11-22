@@ -428,30 +428,6 @@ class ReliabilityPrototypeMemory:
         neg = neg_mat.max(dim=1).values                         # [C]
         return F.softplus(neg - pos + 0.3).mean()
 
-
-    @torch.no_grad()
-    def cluster_pseudo_labels(self, features: torch.Tensor, iters: int = 5) -> torch.Tensor:
-        """Scheme 4: target clustering + Hungarian matching to source prototypes."""
-        if not bool(self.source_valid.all().item()):
-            return None
-        f = F.normalize(features.detach().float(), dim=1)
-        protos = F.normalize(self.source_prototypes.float(), dim=1)
-        centroids = protos.clone()
-        for _ in range(max(1, iters)):
-            assign = (f @ centroids.t()).argmax(dim=1)
-            for c in range(self.num_classes):
-                mask = assign.eq(c)
-                if bool(mask.any()):
-                    centroids[c] = F.normalize(f[mask].mean(dim=0), dim=0)
-        from scipy.optimize import linear_sum_assignment
-        cost = -(centroids @ protos.t()).cpu().numpy()
-        rows, cols = linear_sum_assignment(cost)
-        mapping = {int(r): int(cols[i]) for i, r in enumerate(rows)}
-        cluster_assign = (f @ centroids.t()).argmax(dim=1)
-        labels = torch.tensor([mapping.get(int(a), int(a)) for a in cluster_assign],
-                              device=f.device, dtype=torch.long)
-        return labels
-
     @torch.no_grad()
     def update(
         self,

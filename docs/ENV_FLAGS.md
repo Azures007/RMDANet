@@ -1,180 +1,44 @@
-# 环境变量开关总表（自动生成）
+# 环境变量开关（2026-11-22 起）
 
-共 167 个环境变量由代码读取；未在文档出现的已用 ✔/✘ 标注。
+训练侧现在**只有 3 个开关**，每个数据集一个，对应各自准确率最高的配置：
 
-| 变量 | 默认值 | 读取位置 | 文档已提及 |
-|---|---|---|---|
-| `ABL_POOL_CENTER_SIZE` | `—` | ablate_4rows.py<br>core/trainer.py | ✘ |
-| `ADAPTIVE_CREATE_SIM` | `1` | core/memory.py | ✘ |
-| `ADAPTIVE_MEMORY` | `0` | core/memory.py | ✘ |
-| `ADAPTIVE_SMOOTH` | `1` | scripts/final_eval_locked.py | ✘ |
-| `AGREE_R` | `1` | scripts/final_eval_locked.py | ✘ |
-| `AGREE_SIGMA` | `—` | scripts/final_eval_locked.py | ✘ |
-| `AGREE_SMOOTH` | `—` | scripts/final_eval_locked.py | ✔ |
-| `AGREE_THR` | `0.7` | scripts/final_eval_locked.py | ✘ |
-| `ALIGN_COVERAGE_SCALE` | `0` | core/trainer.py | ✘ |
-| `ALIGN_MATURITY_GATE` | `—` | core/trainer.py | ✘ |
-| `AMPLITUDE_OVERRIDE` | `—` | core/trainer.py | ✔ |
-| `AMP_BF16` | `0` | core/trainer.py | ✘ |
-| `ANCHOR_MODE` | `—` | core/memory.py | ✘ |
-| `ASPP_DILATIONS` | `—` | core/model.py | ✘ |
-| `BACKBONE` | `local` | core/model.py | ✘ |
-| `BNM` | `0` | core/trainer.py | ✘ |
-| `BNM_RAMP` | `10` | core/trainer.py | ✘ |
-| `BNM_START` | `5` | core/trainer.py | ✘ |
-| `BNM_W` | `0.15` | core/trainer.py | ✘ |
-| `BOUNDED_CLASS_FLOOR` | `0` | core/memory.py | ✘ |
-| `CCA_DIAG` | `0` | core/memory.py | ✘ |
-| `CLASSLWISE_ALPHA` | `—` | scripts/final_eval_locked.py | ✔ |
-| `CLASS_CORAL` | `0` | core/trainer.py | ✔ |
-| `CLUSTER_PSEUDO` | `0` | core/trainer.py | ✔ |
-| `CROSS_MIXUP` | `0` | core/trainer.py | ✔ |
-| `CRRE` | `0` | core/model.py | ✘ |
-| `CTX_CH` | `0` | core/data.py<br>core/model.py<br>core/trainer.py | ✘ |
-| `CTX_DERIV` | `0` | core/data.py<br>core/model.py<br>core/trainer.py | ✘ |
-| `CTX_EXTRA_CH` | `—` | core/model.py | ✘ |
-| `CTX_W` | `1.0` | core/model.py | ✘ |
-| `CTX_WIN` | `15` | core/data.py | ✘ |
-| `CURRICULUM_CONF` | `—` | core/trainer.py | ✔ |
-| `CURRICULUM_EXTRA` | `0.03` | core/trainer.py | ✔ |
-| `CURRICULUM_WARM` | `20` | core/trainer.py | ✔ |
-| `DHS_HEAD` | `0` | core/model.py<br>core/trainer.py | ✔ |
-| `DIFFUSION_AUG` | `—` | core/trainer.py | ✔ |
-| `DIFFUSION_PER_CLASS` | `40` | core/trainer.py | ✘ |
-| `DIFFUSION_STEPS` | `300` | core/trainer.py | ✘ |
-| `DRSE_ALPHA_LOGIT` | `—` | ablate_4rows.py | ✔ |
-| `DRSE_CENTER_SIZE` | `5` | drse_patch.py | ✘ |
-| `DRSE_INIT` | `0.6,0.3,0.1` | drse_patch.py | ✘ |
-| `DRSE_LEGACY` | `0` | eval_tuned.py | ✔ |
-| `DRSE_TEMP` | `0.30` | drse_patch.py | ✘ |
-| `DRSE_TUNE` | `0` | drse_patch.py | ✘ |
-| `DSBN` | `0` | core/model.py | ✔ |
-| `EDGE_ENHANCE` | `—` | core/data.py | ✔ |
-| `EDGE_EPS` | `1e-2` | scripts/final_eval_locked.py | ✘ |
-| `EDGE_GAIN` | `0.3` | core/data.py | ✔ |
-| `EDGE_RADIUS` | `8` | scripts/final_eval_locked.py | ✘ |
-| `EDGE_SMOOTH` | `—` | scripts/final_eval_locked.py | ✘ |
-| `EMA_SCHEDULE` | `1` | core/trainer.py | ✘ |
-| `EVAL_TEMPERATURE` | `—` | scripts/final_eval_locked.py | ✔ |
-| `FFT_AUG` | `—` | core/data.py<br>core/trainer.py | ✔ |
-| `FFT_AUG_BETA` | `0.5` | core/data.py | ✘ |
-| `FREQ_AUG_OFF` | `0` | core/data.py | ✘ |
-| `FREQ_DUAL` | `—` | core/data.py<br>core/trainer.py | ✔ |
-| `FUSION_LOGIT_MIX` | `0` | core/model.py | ✘ |
-| `FUSION_NO_AVG_FALLBACK` | `0` | core/model.py | ✘ |
-| `GF_EPS` | `—` | scripts/final_eval_locked.py | ✔ |
-| `GF_GUIDE` | `—` | scripts/final_eval_locked.py | ✔ |
-| `GF_ITER` | `1` | scripts/final_eval_locked.py | ✘ |
-| `GF_RADIUS` | `—` | scripts/final_eval_locked.py | ✔ |
-| `GSD_M` | `—` | scripts/final_eval_locked.py | ✘ |
-| `GUIDED_FILTER` | `—` | scripts/final_eval_locked.py | ✔ |
-| `KNN_GAMMA` | `0.2` | core/trainer.py | ✘ |
-| `KNN_K` | `5` | core/trainer.py | ✘ |
-| `KNN_PROP` | `0` | core/trainer.py | ✔ |
-| `LEARNABLE_ALIGN_WEIGHTS` | `0` | core/trainer.py | ✘ |
-| `LEARNABLE_FUSION_DELTA` | `0` | core/model.py | ✘ |
-| `LEARNABLE_POOL_TEMP` | `0` | core/model.py | ✘ |
-| `LOOKAHEAD` | `0` | core/trainer.py | ✔ |
-| `LOOKAHEAD_ALPHA` | `0.5` | core/trainer.py | ✘ |
-| `LOOKAHEAD_K` | `5` | core/trainer.py | ✘ |
-| `LOSS_ABL` | `—` | core/trainer.py | ✔ |
-| `MAJORITY_K` | `—` | scripts/final_eval_locked.py | ✔ |
-| `MARGIN_MATCH` | `—` | scripts/final_eval_locked.py | ✔ |
-| `MICROBLOCK_TARGET` | `0` | core/trainer.py | ✘ |
-| `MIXUP_AUG` | `—` | core/data.py | ✔ |
-| `MIXUP_PROB` | `0.5` | core/data.py | ✔ |
-| `MM_ETA` | `—` | scripts/final_eval_locked.py | ✔ |
-| `MM_ITERS` | `—` | scripts/final_eval_locked.py | ✘ |
-| `MPROTO` | `0` | core/model.py | ✔ |
-| `MPROTO_K` | `3` | core/model.py | ✘ |
-| `MULTISCALE_PATCH` | `—` | core/data.py | ✔ |
-| `MULTISCALE_SIZES` | `5,7` | core/data.py | ✔ |
-| `NORMALIZE_MODE_OVERRIDE` | `—` | core/trainer.py | ✔ |
-| `OPEN_SET_FRAC` | `0.1` | core/trainer.py | ✔ |
-| `OPEN_SET_OT` | `—` | core/trainer.py | ✔ |
-| `OPEN_SET_TAU` | `0.05` | core/trainer.py | ✘ |
-| `P2_ALPHA` | `0.5` | scripts/final_eval_locked.py | ✔ |
-| `P2_EM_ITERS` | `30` | scripts/final_eval_locked.py | ✔ |
-| `P2_FLOOR` | `0.02` | scripts/final_eval_locked.py | ✔ |
-| `P2_SMOOTH` | `0.5` | scripts/final_eval_locked.py | ✔ |
-| `P4_FILTER` | `0.98` | core/memory.py | ✔ |
-| `P4_FILTER_MAP` | `—` | core/memory.py | ✘ |
-| `P4_MOMENTUM` | `—` | core/memory.py | ✔ |
-| `P4_STATS` | `0` | core/memory.py | ✘ |
-| `P5_LATE_QUOTA` | `0` | core/trainer.py | ✘ |
-| `P5_LATE_START` | `0` | core/trainer.py | ✘ |
-| `P5_MARGIN` | `0` | core/trainer.py | ✔ |
-| `P5_PAIRS` | `—` | core/trainer.py | ✔ |
-| `P6_BOOST` | `0` | core/data.py<br>core/trainer.py | ✔ |
-| `P6_CLASSES` | `—` | core/data.py<br>core/trainer.py | ✔ |
-| `P6_LOWK` | `3` | core/data.py | ✘ |
-| `P6_PROB` | `0.4` | core/data.py | ✔ |
-| `PAIRS` | `3,1;5,0;6,2` | scripts/final_eval_locked.py | ✔ |
-| `PAIR_BIAS` | `—` | scripts/final_eval_locked.py | ✔ |
-| `PAIR_ETA` | `—` | scripts/final_eval_locked.py | ✔ |
-| `PAIR_ITERS` | `—` | scripts/final_eval_locked.py | ✔ |
-| `PATCH_SIZE_OVERRIDE` | `—` | core/trainer.py | ✔ |
-| `PAVIA_DATA_ROOT` | `—` | ablate_4rows.py | ✘ |
-| `PAVIA_DEF_SIGMA` | `3` | scripts/final_eval_locked.py | ✘ |
-| `PAVIA_MEADOW_CLS` | `5` | scripts/final_eval_locked.py | ✘ |
-| `PAVIA_POST` | `0` | scripts/final_eval_locked.py | ✘ |
-| `PAVIA_RESCUE_CONF` | `0.35` | scripts/final_eval_locked.py | ✘ |
-| `PAVIA_RESCUE_NEIGH` | `0.5` | scripts/final_eval_locked.py | ✘ |
-| `PAVIA_SIGMA_MAP` | `5:1` | scripts/final_eval_locked.py | ✘ |
-| `PAVIA_TREE_CLS` | `0` | scripts/final_eval_locked.py | ✘ |
-| `PAV_PATH` | `—` | ablate_4rows.py | ✔ |
-| `PERCLASS_SIGMA` | `—` | scripts/final_eval_locked.py | ✘ |
-| `PRETRAIN_FE` | `—` | core/trainer.py | ✔ |
-| `PRETRAIN_FE_LATENT` | `32` | core/trainer.py | ✘ |
-| `PROB_MOMENTUM` | `0.92` | core/trainer.py | ✘ |
-| `PROTOTYPE_STABILITY_RATE` | `1` | core/memory.py | ✘ |
-| `PSEUDO_AUDIT` | `0` | core/trainer.py | ✘ |
-| `PSEUDO_CLASS_W` | `—` | core/memory.py | ✘ |
-| `PSEUDO_MODE_OVERRIDE` | `—` | core/trainer.py | ✔ |
-| `PSEUDO_STATS` | `0` | core/trainer.py | ✘ |
-| `SLIDING_FLIP` | `—` | scripts/final_eval_locked.py | ✘ |
-| `SLIDING_RADIUS` | `—` | scripts/final_eval_locked.py | ✔ |
-| `SLIDING_SIGMA` | `0` | scripts/final_eval_locked.py | ✘ |
-| `SMS_SIGMAS` | `2,4,6` | scripts/final_eval_locked.py | ✘ |
-| `SOURCE_KNN` | `—` | scripts/final_eval_locked.py | ✘ |
-| `SOURCE_SPATIAL` | `0` | core/data.py | ✘ |
-| `SOURCE_SPATIAL_GRID` | `4` | core/data.py | ✘ |
-| `SP3D` | `0` | core/model.py | ✘ |
-| `SP3D_W` | `1.0` | core/model.py | ✘ |
-| `SPATIAL_SMOOTH` | `2` | scripts/final_eval_locked.py | ✘ |
-| `SPATIAL_SMOOTH_MULTI` | `—` | scripts/final_eval_locked.py | ✘ |
-| `SPECTRAL_PCA` | `30` | core/trainer.py | ✔ |
-| `SPEC_TEACHER` | `—` | core/trainer.py | ✘ |
-| `SPEC_TEACHER_GAMMA` | `0.2` | core/trainer.py | ✘ |
-| `SPGTR` | `0` | core/trainer.py | ✘ |
-| `SPGTR_CLS_SRC_ONLY` | `1` | core/trainer.py | ✘ |
-| `SPGTR_LOG` | `1` | core/trainer.py | ✘ |
-| `STAGE2_BETA` | `0.25` | core/trainer.py | ✘ |
-| `STAGE2_GATING` | `—` | core/trainer.py | ✔ |
-| `STAGE2_WARMUP` | `10` | core/trainer.py | ✘ |
-| `SUPCON` | `0` | core/trainer.py | ✘ |
-| `SUPCON_W` | `1.0` | core/trainer.py | ✘ |
-| `TCD` | `0` | core/trainer.py | ✘ |
-| `TCD_CLASSES` | `5,0` | core/trainer.py | ✘ |
-| `TCD_RAMP` | `15` | core/trainer.py | ✘ |
-| `TCD_START` | `10` | core/trainer.py | ✘ |
-| `TCD_TEMP` | `0.1` | core/trainer.py | ✘ |
-| `TCD_THR` | `0.75` | core/trainer.py | ✘ |
-| `TCD_W` | `0.2` | core/trainer.py | ✘ |
-| `TEACHER_SOFT_DECAY` | `—` | core/trainer.py | ✔ |
-| `TENT` | `—` | scripts/final_eval_locked.py | ✔ |
-| `TENT_LR` | `0.001` | scripts/final_eval_locked.py | ✔ |
-| `TENT_STEPS` | `50` | scripts/final_eval_locked.py | ✔ |
-| `TGT_SCALE_PAD_FIX` | `0` | core/trainer.py | ✘ |
-| `WEAK_CLASS_IDS` | `—` | core/trainer.py | ✔ |
-| `WEAK_CLASS_WEIGHT` | `1.5` | core/trainer.py | ✔ |
-| `WEAK_GF` | `—` | scripts/final_eval_locked.py | ✘ |
-| `WEAK_GF_FACTOR` | `0.5` | scripts/final_eval_locked.py | ✘ |
-| `WEAK_GF_IDS` | `2,3,5` | scripts/final_eval_locked.py | ✘ |
+| 开关 | 数据集 | 效果 |
+|---|---|---|
+| `PAVIA_BEST=1` | Pavia | patch 5 / center 3 / 100 epochs / 200 类 / pseudo=history / 光谱专家蒸馏 0.5 |
+| `HOUSTON_BEST=1` | Houston | patch 7 / center 5 / 50 epochs / 200 类 / pseudo=history / 不蒸馏 |
+| `HYRANK_BEST=1` | HyRANK | patch 5 / center 3 / 50 epochs / 200 类 / pseudo=current / 光谱专家蒸馏 0.5 |
 
-## Experimental env hooks (default OFF, not adopted)
+规则：**最多只能设置一个**；不设置时完全按 `datasets/*/config.yaml` 运行。
 
-| 变量 | 默认 | 位置 | 说明 / 实测 |
-|---|---|---|---|
-| `CONTINUOUS_TARGET` | `0` | core/trainer.py | 目标 loader 跨 epoch 持久迭代（连续遍历）。Pavia seed1237: 86.18（基线 87.32）→ 不采用 |
-| `PRAT_BRIDGE` | `0` | core/trainer.py | CCA 原型 = 0.5·μ_source + 0.5·μ_styled。Pavia seed1237: 87.01（基线 87.32）→ 不采用 |
+## 原先的 9 个开关去哪了
+
+这些数值已写进 `core/trainer.py` 的 `BEST_PROFILES` 表（不再作为独立环境变量）：
+
+| 原开关 | 现在的位置 |
+|---|---|
+| `PATCH_SIZE_OVERRIDE` | `BEST_PROFILES[*]["patch_size"]` |
+| `ABL_POOL_CENTER_SIZE` | `BEST_PROFILES[*]["pool_center_size"]` |
+| `EPOCHS_OVERRIDE` | `BEST_PROFILES[*]["epochs"]` |
+| `SOURCE_SPC` | `BEST_PROFILES[*]["source_samples_per_class"]` |
+| `SOURCE_PCT` | 已删除（20% 实验不再走环境变量） |
+| `PSEUDO_MODE_OVERRIDE` | `BEST_PROFILES[*]["pseudo_mode"]` |
+| `NORMALIZE_MODE_OVERRIDE` | 已删除（由 `amplitude_channel` 决定） |
+| `DISTILL_TEACHER` | 由约定文件名确定：`teacher_<dataset>_s<seed>.npz` |
+| `DISTILL_W` | `BEST_PROFILES[*]["distill_w"]` |
+
+一键脚本只设置这三个开关之一，例如：
+
+```bash
+PAVIA_BEST=1 python -u ablate_4rows.py --dataset pavia --seed 1241 ...
+```
+
+## 评估脚本
+
+`scripts/final_eval_locked.py` 内部仍有少量评估期选项（如 `TENT`、`MARGIN_MATCH`、
+`PAIR_BIAS`、`PAVIA_*` 后处理系数）。严格协议的默认值即为关闭/无后处理，
+正式入口只需：
+
+```bash
+python -u scripts/final_eval_locked.py --checkpoint <ckpt> --data-path <dir> \
+  --output <out.json> --sliding --confirm-final-eval
+```

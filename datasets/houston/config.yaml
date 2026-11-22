@@ -77,7 +77,6 @@ uda:
   target_gt_mix_ratio: 0.0
   use_gt_target_mask: false
   # P6 disabled for Houston
-  p6_boost: 0.0
 
 # inference-time defaults used by scripts/final_eval_locked.py
   eval_temperature: 1.0

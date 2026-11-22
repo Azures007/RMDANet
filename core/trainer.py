@@ -871,9 +871,7 @@ def evaluate_target(
 
 
 def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, Any]:
-    normalize_mode = getattr(args, "_normalize_mode_override", "") or (
-        "median" if getattr(args, "amplitude_channel", False) else "l2"
-    )
+    normalize_mode = "median" if getattr(args, "amplitude_channel", False) else "l2"
     source_scene = load_source_scene(
         args.data_path, args.source_name, args.num_classes, normalize_mode=normalize_mode
     )
@@ -897,7 +895,6 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             seed=args.seed + 11,
             samples_per_class=int(getattr(args, "source_samples_per_class", 0)),
             train_fraction=float(args.source_budget_train_fraction),
-            per_class_fraction=float(os.environ.get("SOURCE_PCT", "0") or 0),
         )
         eligible = int((source_train_gt > 0).sum() + (source_validation_gt > 0).sum())
         print(f"[v7.1 source-budget] accessible GT={eligible} "
@@ -934,7 +931,7 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
         stratified_fraction=args.target_sampling_stratified_fraction,
     )
     target_coordinates = target_coordinates_all[subset]
-    _distill_path = os.environ.get("DISTILL_TEACHER", "").strip()
+    _distill_path = getattr(args, "_distill_path", "")
     if _distill_path:
         import numpy as _np
         _dd = _np.load(_distill_path)
@@ -1420,7 +1417,7 @@ def run_epoch(
             soft_lambda = float(getattr(args, "lambda_soft_consistency", 0.12))
             _distill_w = 0.0
             distill_term = source_loss.new_tensor(0.0)
-            if (os.environ.get("DISTILL_TEACHER", "").strip()
+            if (getattr(args, "_distill_path", "")
                     and getattr(args, "_distill_prob", None) is not None
                     and target_output is not None):
                 _dp = args._distill_prob.to(device)
@@ -1431,7 +1428,7 @@ def run_epoch(
                 if int(_valid.sum()) > 0:
                     _slog = F.log_softmax(target_output.logits.float(), dim=1)
                     distill_term = -(_tprob[_valid].detach() * _slog[_valid]).sum(1).mean()
-                    _distill_w = float(os.environ.get("DISTILL_W", "0.5")) * pseudo_ramp
+                    _distill_w = float(getattr(args, "_distill_w", 0.0)) * pseudo_ramp
             total_loss = (
                 source_loss
                 + mixed_aux
@@ -1612,46 +1609,57 @@ def audit_runtime_config(args: argparse.Namespace, run_dir: Path) -> dict[str, A
 
 
 
+BEST_PROFILES = {
+    "pavia": dict(patch_size=5, pool_center_size=3, epochs=100,
+                  source_samples_per_class=200, pseudo_mode="history",
+                  use_probability_history=True, distill_w=0.5),
+    "houston": dict(patch_size=7, pool_center_size=5, epochs=50,
+                    source_samples_per_class=200, pseudo_mode="history",
+                    use_probability_history=True, distill_w=0.0),
+    "hyrank": dict(patch_size=5, pool_center_size=3, epochs=50,
+                   source_samples_per_class=200, pseudo_mode="current",
+                   use_probability_history=False, distill_w=0.5),
+}
+
+
+def apply_best_profile(args: argparse.Namespace) -> argparse.Namespace:
+    """One switch per dataset selects its best training configuration.
+
+    PAVIA_BEST / HOUSTON_BEST / HYRANK_BEST; at most one may be set.  All other
+    numbers (patch, center, epochs, source budget, pseudo mode, distillation)
+    live in BEST_PROFILES instead of individual environment variables.
+    """
+    chosen = [key for key in ("PAVIA_BEST", "HOUSTON_BEST", "HYRANK_BEST")
+              if os.environ.get(key, "").strip() == "1"]
+    if len(chosen) > 1:
+        raise ValueError("set at most one of PAVIA_BEST / HOUSTON_BEST / HYRANK_BEST")
+    args._distill_path = ""
+    args._distill_w = 0.0
+    if not chosen:
+        return args
+    name = chosen[0].split("_")[0].lower()
+    profile = BEST_PROFILES[name]
+    for key, value in profile.items():
+        setattr(args, key, value)
+    teacher = f"teacher_{name}_s{args.seed}.npz"
+    if float(profile["distill_w"]) > 0.0 and os.path.exists(teacher):
+        args._distill_path = teacher
+        args._distill_w = float(profile["distill_w"])
+    print(f"[best] {name} profile: patch={args.patch_size} center={args.pool_center_size} "
+          f"epochs={args.epochs} spc={args.source_samples_per_class} "
+          f"pseudo={args.pseudo_mode} distill={args._distill_w} "
+          f"teacher={args._distill_path or '-'}")
+    return args
+
+
 def train(args: argparse.Namespace) -> dict[str, Any]:
-    args = apply_ablation_profile(args)
-    # Stage-1 controlled overrides (applied AFTER the ablation profile, so a
-    # single environment variable can change exactly one factor).
-    _pseudo_override = os.environ.get("PSEUDO_MODE_OVERRIDE", "").strip().lower()
-    if _pseudo_override in ("history", "current", "off"):
-        args.pseudo_mode = _pseudo_override
-        args.use_probability_history = _pseudo_override == "history"
-        print(f"[stage1] pseudo_mode override -> {args.pseudo_mode}")
-    _normalize_override = os.environ.get("NORMALIZE_MODE_OVERRIDE", "").strip().lower()
-    if _normalize_override in ("l2", "median"):
-        args._normalize_mode_override = _normalize_override
-        print(f"[stage1] normalize_mode override -> {_normalize_override}")
-    # Patch-size experiment (docx 3.4 / 4.3). CenterGuidedPooling window is
-    # adapted to the patch: 3->1 (centre pixel), 5->3, >=7->5, so the centre
-    # descriptor does not degenerate into global average pooling.
-    _patch_override = os.environ.get("PATCH_SIZE_OVERRIDE", "").strip()
-    if _patch_override:
-        patch = int(_patch_override)
-        if patch < 3 or patch % 2 != 1:
-            raise ValueError("PATCH_SIZE_OVERRIDE must be an odd integer >= 3")
-        args.patch_size = patch
-        if not os.environ.get("ABL_POOL_CENTER_SIZE"):
-            args.pool_center_size = 1 if patch == 3 else min(5, patch)
-        print(f"[stage4] patch_size override -> {patch} "
-              f"(pool_center_size={args.pool_center_size})")
+    args = apply_best_profile(apply_ablation_profile(args))
     if getattr(args, "use_gt_target_mask", False) or float(getattr(args, "target_gt_mix_ratio", 0)) != 0 or args.diagnostic_target_oa:
         raise RuntimeError("v7.1 training forbids all target GT access and in-training OA diagnostics")
     if not getattr(args, "skip_final_evaluation", True):
         raise RuntimeError("v7.1 requires locked independent final evaluation")
     if not 0.0 < float(args.source_budget_train_fraction) <= 1.0:
         raise ValueError("source_budget_train_fraction must be in (0, 1]")
-    _epoch_override = os.environ.get("EPOCHS_OVERRIDE", "").strip()
-    if _epoch_override:
-        args.epochs = int(_epoch_override)
-        print(f"[exp] epochs override -> {args.epochs}")
-    _spc_env = os.environ.get("SOURCE_SPC", "").strip()
-    if _spc_env:
-        args.source_samples_per_class = int(_spc_env)
-        print(f"[exp] source_samples_per_class override -> {args.source_samples_per_class}")
     set_seed(args.seed, args.deterministic)
     _zero_align = [k for k in ("lambda_cca", "lambda_coral", "lambda_lmmd")
                    if float(getattr(args, k, 0.0)) <= 0.0]

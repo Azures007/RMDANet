@@ -1,9 +1,10 @@
 #!/bin/bash
 # Reproduce the current best HyRANK result:
-#   200/class source labels + patch5/current + spectral-expert distillation + 50 epochs.
+#   200/class + HYRANK_BEST profile (patch5/center3, current pseudo labels,
+#   50 epochs, spectral-expert distillation).
 # Usage:
 #   export HYR_PATH=/path/to/HyRANK
-#   bash run_hyrank_200.sh 1239        # seed1237/1239/1241 -> 60.78/62.32/59.42
+#   bash run_hyrank_200.sh 1239        # -> OA 62.32 (AA 61.06)
 set -e
 SEED=${1:?usage: bash run_hyrank_200.sh <seed> [gpu]}
 GPU=${2:-0}
@@ -20,8 +21,8 @@ $PY -u scripts/make_distill_teacher.py --dataset hyrank --data-path "$HYR_PATH" 
   --seed "$SEED" --spc 200 --out "$TEACHER"
 
 TAG="hyrank_200_seed${SEED}"
-echo "==== train: patch5/current + 50 epochs + distillation ===="
-SOURCE_SPC=200 DISTILL_TEACHER="$TEACHER" DISTILL_W=0.5 \
+echo "==== train: HYRANK_BEST profile ===="
+HYRANK_BEST=1 \
 $PY -u ablate_4rows.py --dataset hyrank --seed "$SEED" --gpu 0 --num_workers 2 \
   --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rtml 1 --tag "$TAG"
 

@@ -1,19 +1,26 @@
 """Precompute MS/S2 spectral-expert ensemble probabilities for the target pool (distillation teacher)."""
 import argparse
 import sys
+from pathlib import Path
 
 import numpy as np
-import torch
-import torch.utils.data as data
 
-sys.path.insert(0, "/root/autodl-tmp/v7clean")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/scripts")
-sys.path.insert(0, "/root/autodl-tmp/v7clean/core")
-import pavia_six_methods as ps  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "core"))
+
 import pavia_multiview_mlp as mv  # noqa: E402
 from pavia_n1n2 import mean_spectra  # noqa: E402
 from pavia_s2ms import mean_std_spectra  # noqa: E402
-from data import budgeted_source_split, coordinates_from_mask, spatially_stratified_subset  # noqa: E402
+from data import (  # noqa: E402
+    align_target_bands,
+    budgeted_source_split,
+    coordinates_from_mask,
+    load_source_scene,
+    load_target_image_only,
+    spatially_stratified_subset,
+)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--seed", type=int, default=1237)
@@ -25,12 +32,10 @@ ap.add_argument("--out", required=True)
 a = ap.parse_args()
 
 import trainer as _tr  # noqa: E402
-from data import (align_target_bands, load_source_scene, load_target_image_only,  # noqa: E402
-                  spatially_stratified_subset)
 _p = _tr.build_parser()
 _p.add_argument("--dataset", default=a.dataset)
 _p = _tr.load_config_into_args(_p.parse_args(["--dataset", a.dataset]), str(
-    __import__("pathlib").Path(__file__).resolve().parents[2] / "datasets" / a.dataset / "config.yaml"))
+    ROOT / "datasets" / a.dataset / "config.yaml"))
 t = _p
 t.data_path = a.data_path
 src = load_source_scene(a.data_path, t.source_name, int(t.num_classes), normalize_mode="l2")

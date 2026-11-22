@@ -1597,7 +1597,7 @@ CLASS_CORAL（−0.16）、KNN_PROP（3 seed −0.19）。
 
 **结论：异质性自适应尺度权重最多 +0.05 OA（噪声级），低于 +0.2 的验收阈值；与 S2 对比头
 （已含局部方差/中心差信息）重叠，故不采用。** 探针脚本保留在
-`scripts/experimental/haasf_probe.py`，不计入论文有效模块。
+`docs/RELIABILITY_ABLATION_RESULTS.md （历史记录）/haasf_probe.py`，不计入论文有效模块。
 
 ## 10.82 SCBTA（共享类可信度 + 中心锚定拓扑）探针：均无增益（2026-11-21）
 
@@ -1622,7 +1622,7 @@ CLASS_CORAL（−0.16）、KNN_PROP（3 seed −0.19）。
 | seq + CABTE η=0.1/0.2 | 88.66 / 88.61 |
 
 → CABTE≈现有 MS 头，叠加后变差。**SCBTA 不采用**；探针脚本
-`scripts/experimental/scbta_diag.py`。
+`docs/RELIABILITY_ABLATION_RESULTS.md （历史记录）/scbta_diag.py`。
 
 ## 10.83 SABR A1（连续遍历采样）/ B1（PRAT 桥接原型）（2026-11-21）
 
@@ -1877,7 +1877,7 @@ L_s = 源CE + PRAT + 光谱辅助；L_a = CCA + CORAL + LMMD；L_t = 伪标签 +
 ## 10.97 MTLDA 独立复现分支（首轮，2026-11-21）
 
 协议：Pavia 180/类、7 类、patch 9、60 epochs、目标 30k 池、全部有效像元评估、σ=3 平滑。
-实现：`scripts/experimental/mtlda_pavia.py`（共享 3-conv 编码器 + 双分类器；源 CE+SCL；
+实现：`docs/RELIABILITY_ABLATION_RESULTS.md （历史记录）/mtlda_pavia.py`（共享 3-conv 编码器 + 双分类器；源 CE+SCL；
 目标双视图 + FMDA + TCL；双分类器对抗）。
 
 | 运行 | 设置 | 目标 OA | 说明 |
