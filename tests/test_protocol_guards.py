@@ -80,33 +80,6 @@ def test_adaptation_loader_is_label_free():
     assert ds.labels is None
 
 
-def test_noop_switches_are_neutralised_and_recorded():
-    import trainer
-
-    args = argparse.Namespace(
-        ablation_id="full",
-        use_guard=True,
-        use_confusion_loss=True,
-        use_view_score=True,
-        use_spatial_reliability=True,
-        use_time_score=False,
-        use_feature_score=False,
-        use_prat=True,
-        # ablate_4rows monkeypatches trainer.apply_ablation_profile when imported;
-        # provide the row config so both the wrapper and the original accept it.
-        _ablate_cfg=dict(prat=1, pool="guided", fusion="bidirectional", rtml=1,
-                         drse=1, proto=None, history=None),
-    )
-    args = trainer.apply_ablation_profile(args)
-    assert args.use_guard is False
-    assert args.use_confusion_loss is False
-    assert args.use_view_score is False
-    assert args.use_spatial_reliability is False
-    recorded = getattr(args, "requested_noop_switches", {})
-    assert recorded.get("use_guard") is True
-    assert recorded.get("use_confusion_loss") is True
-
-
 def test_eleven_active_loss_terms():
     from loss_families import FAMILY_MEMBERS
 

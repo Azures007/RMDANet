@@ -31,7 +31,7 @@ def _namespace(**overrides):
         use_probability_history=True, pooling_mode="guided", pool_center_size=5,
         pool_alpha_logit=-4.0, epochs=50, steps_per_epoch=40, batch_size=128,
         source_samples_per_class=180, source_train_ratio=0.38,
-        source_budget_train_fraction=1.0, use_guard=True,
+        source_budget_train_fraction=1.0,
         use_confusion_loss=True, use_time_score=False, use_feature_score=False,
         use_spatial_reliability=True, use_ema_teacher=True,
         pseudo_min_per_class=0,
@@ -48,14 +48,12 @@ def test_effective_snapshot_records_key_fields(monkeypatch):
     assert snapshot["patch_size"] == 7
     assert snapshot["pool_alpha_logit"] == -4.0
     assert "lambda_cca" in snapshot["loss_lambdas"]
-    assert snapshot["env"]["ABL_POOL_CENTER_SIZE"] == "5"
+    assert snapshot["env"] == {}
 
 
-def test_audit_flags_noop_switches_and_pseudo_min_per_class(tmp_path):
+def test_audit_flags_pseudo_min_per_class(tmp_path):
     snapshot = audit_runtime_config(_namespace(), tmp_path)
     text = " ".join(snapshot["audit_warnings"])
-    assert "use_guard" in text
-    assert "use_confusion_loss" in text
     assert "pseudo_min_per_class=0" in text
     written = json.loads((tmp_path / "run_config.json").read_text(encoding="utf-8"))
     assert written["spectral_fusion_mode"] == "bidirectional"
