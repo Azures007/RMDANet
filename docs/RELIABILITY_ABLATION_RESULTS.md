@@ -2255,3 +2255,16 @@ teacher = `0.8·(0.6·P_base_old + 0.4·P_MS) + 0.2·P_S2`（老 checkpoint + �
 
 **结论**：光谱专家蒸馏只对 Pavia 有效；Houston/HyRANK 上教师信号与目标域不匹配，
 蒸馏降低性能，故**只在 Pavia 启用蒸馏**（`DISTILL_TEACHER` 默认关）。
+
+## 12.8 Houston / HyRANK：原配置只改 100 轮（各 3 seed，2026-11-22）
+
+无蒸馏，仅 `EPOCHS_OVERRIDE=100`；HyRANK 保持 config 的 `pseudo_mode=current`
+（第一次误用 `PSEUDO_MODE_OVERRIDE=history` 的结果已作废，未计入）。
+
+| 数据集 | 100 轮 3-seed | 均值 | 原 50 轮最佳 | Δ |
+|---|---|---:|---:|---:|
+| Houston | 79.79 / 79.60 / 78.49 | **79.29** | **80.73**（seed1237） | **−1.44** |
+| HyRANK | 57.29 / 51.79 / 51.76 | **53.61** | **62.63**（seed1237） | **−9.02** |
+
+**结论**：Houston/HyRANK 加到 100 轮**明显变差**（HyRANK 尤其严重，−9）；
+100 轮的收益只出现在 Pavia（且需配合蒸馏）。两数据集保持 50 轮。
