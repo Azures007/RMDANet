@@ -19,7 +19,7 @@ def main():
     p.add_argument("--seed", type=int, default=1237)
     p.add_argument("--out-root", default="results_benchmark")
     p.add_argument("--rmdanet-json", default=None,
-                   help="optional RMDANet target_final_once.json for the same dataset")
+                   help="optional RMPDA-Net target_final_once.json for the same dataset")
     a = p.parse_args()
 
     rows = []

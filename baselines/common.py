@@ -1,12 +1,12 @@
 """Shared protocol for UDA baselines on our HSI data.
 
-All baselines use the SAME data pipeline as RMDANet.
+All baselines use the SAME data pipeline as RMPDA-Net.
 
 NOTE ON FIDELITY: the adaptation losses below are compact re-implementations of
 the original methods (DAN/DANN/JAN/...), not the authors' official code; for a
 paper submission either use the official implementations or label this table as
 "simplified".  Evaluation here is patch-wise (trainer.evaluate_target); the main
-RMDANet numbers use scripts/final_eval_locked.py --sliding, so a strict
+RMPDA-Net numbers use scripts/final_eval_locked.py --sliding, so a strict
 comparison must re-score both with the same evaluator.
 
 Original protocol:

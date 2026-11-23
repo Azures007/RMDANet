@@ -1,9 +1,9 @@
-# RMDANet
+# RMPDA-Net
 
-Reliability-guided unsupervised domain adaptation for hyperspectral
-classification.  Source labels are used for training; target labels are never
-used in training, pseudo-labeling, model selection, or inference — they are
-opened only once, after predictions are frozen, to compute OA/AA/Kappa.
+Reliability-Guided Multi-Prototype Domain Adaptation Network for hyperspectral
+image classification.  Source labels are used for training; target labels are
+never used in training, pseudo-labeling, model selection, or inference — they
+are opened only once, after predictions are frozen, to compute OA/AA/Kappa.
 
 ## Results (single model, source 200 labels per class)
 

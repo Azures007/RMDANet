@@ -1,6 +1,6 @@
 """Four loss families (paper-level formulation).
 
-The training objective of RMDANet is organised into four named loss functions::
+The training objective of RMPDA-Net is organised into four named loss functions::
 
     L = L_sup + lambda_1 * L_align + lambda_2 * L_cons + lambda_3 * L_self
 

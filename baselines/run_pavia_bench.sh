@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pavia UDA baseline comparison under the RMDANet protocol.
+# Pavia UDA baseline comparison under the RMPDA-Net protocol.
 #   source: PaviaU (200 labelled samples per class, patch 5)
 #   target: PaviaC (30000 unlabelled patches for training)
 #   50 epochs x 40 steps = 2000 updates, batch 128, patch 7, lr 1e-3

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reproduce the current best Pavia result:
 #   200/class + PAVIA_BEST profile (patch5/center3, 100 epochs, spectral-expert
-#   distillation, pseudo_mode=history).  Single model: inference uses RMDANet only.
+#   distillation, pseudo_mode=history).  Single model: inference uses RMPDA-Net only.
 # Usage:
 #   export PAV_PATH=/path/to/Pavia
 #   bash run_pavia_200.sh 1241        # -> OA 89.61 (AA 89.18); 8-seed mean 88.95 +- 0.62
