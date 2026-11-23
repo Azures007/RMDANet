@@ -1,7 +1,7 @@
-RMDANet v1.2.1-history
+RMDANet v1.2.2-history
 ====================
 Built:     2026-11-23
-Tag:       v1.2.1-history
+Tag:       v1.2.2-history
 Branch:    feat/cleanup
 
 Strict UDA: training / pseudo-labels / teacher never touch target labels.
@@ -19,12 +19,17 @@ Key changes in this version
    - all datasets use history; legacy config values are auto-mapped to history
 3. HyRANK now history (was current); distillation disabled for HyRANK (distill_w=0.0)
    and run_hyrank_200.sh no longer builds a teacher
+4. Data path env respected for all datasets (PAV_PATH / HOU_PATH / HYR_PATH),
+   fail-fast on missing path and log resolved path
+5. Naming: CCA -> CCC (Class-Conditional Contrastive); LMMD documented as
+   reliability-weighted class-mean matching (linear-kernel MMD, not DSAN)
 
 Reported single-model results
 -----------------------------
 Pavia (patch5, 100 epochs, history)
   200/class, no distill, 5 seed:      84.50 (1237/1239/1241 = 87.31)
   200/class + distill, 8 seed:        88.95 +- 0.62 (best 89.61)
+  10%/class + distill, 3 seed:        90.05 +- 0.15 (3933 labels)
   20%/class + distill, 3 seed:        89.82 (teacher=student=20%)
 
 Houston (patch7, 50 epochs, history, no distill)
