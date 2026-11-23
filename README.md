@@ -17,6 +17,22 @@ are opened only once, after predictions are frozen, to compute OA/AA/Kappa.
 Reported best single seeds: Pavia 89.70 (seed 1269, seeds 1237-1273), Houston 80.88 (seed 1249),
 HyRANK 64.97 (seed 1239).  All numbers are single-model; no test-time ensemble.
 
+## Modules
+
+| Module | Code |
+|---|---|
+| PRAT (phase-reliability-guided amplitude transfer) | `core/prat.py` |
+| DRSE (dual-branch reliability-aware spectral-spatial encoder) | `core/model.py` `DualReliabilityEncoder` |
+| RMPM (reliability-guided multi-prototype memory) | `core/memory.py` `ReliabilityPrototypeMemory` |
+| RCGP (residual center-guided pooling) | `core/model.py` `CenterGuidedPooling` |
+| SS-MASPP (scale-selective micro atrous spatial pyramid) | `core/model.py` `ScaleSelectiveMicroASPP` |
+| CSSE (center spectral-shape encoder) | `core/model.py` `CenterSpectralShapeEncoder` |
+| CARF (confidence-agreement-guided representation fusion) | `core/model.py` `CARF` |
+
+Losses: CCC (Class-Conditional Contrastive), RW-CMM (reliability-weighted
+class-mean matching), source metric, CORAL, style pair, scale MI, teacher soft,
+pseudo CE — see `docs/TERMINOLOGY.md`.
+
 ## Install
 
 ```bash

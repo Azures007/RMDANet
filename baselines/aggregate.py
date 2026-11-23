@@ -18,7 +18,7 @@ def main():
     p.add_argument("--dataset", default="pavia")
     p.add_argument("--seed", type=int, default=1237)
     p.add_argument("--out-root", default="results_benchmark")
-    p.add_argument("--rmdanet-json", default=None,
+    p.add_argument("--rmpda-json", default=None,
                    help="optional RMPDA-Net target_final_once.json for the same dataset")
     a = p.parse_args()
 
@@ -28,10 +28,10 @@ def main():
         m = load_one(d / "target_final_once.json")
         if m:
             rows.append((d.name.replace(f"_seed{a.seed}", "").upper(), m))
-    if a.rmdanet_json:
-        m = load_one(Path(a.rmdanet_json))
+    if a.rmpda_json:
+        m = load_one(Path(a.rmpda_json))
         if m:
-            rows.append(("RMDANET", m))
+            rows.append(("RMPDA-Net", m))
 
     print(f"\n{'Model':<10s}{'OA':>9s}{'AA':>9s}{'Kappa':>9s}   (# per-class acc)")
     print("-" * 96)

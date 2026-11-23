@@ -73,9 +73,9 @@ uda:
   prat_style_max: 0.6
   prat_warm_epochs: 23
   # multi-prototype quotas
-  cempa_class_cap: 24
-  cempa_min_age: 2
-  cempa_min_streak: 2
+  rmpm_class_cap: 24
+  rmpm_min_age: 2
+  rmpm_min_streak: 2
   # strict UDA guards
   target_gt_mix_ratio: 0.0
   use_gt_target_mask: false
