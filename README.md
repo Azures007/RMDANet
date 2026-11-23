@@ -20,7 +20,7 @@
 ## 2. 一键复现
 
 ```bash
-# Pavia -> 90.63 (seed1241)
+# Pavia -> 89.61 (seed1241); 8-seed mean 88.95 +- 0.62
 export PAV_PATH=/path/to/Pavia
 bash run_pavia_200.sh 1241
 
@@ -28,12 +28,12 @@ bash run_pavia_200.sh 1241
 export HOU_PATH=/path/to/Houston
 bash run_houston_200.sh 1249
 
-# HyRANK -> 62.32 (seed1239)
+# HyRANK -> 64.97 (seed1239); 3-seed mean 62.66 +- 2.14
 export HYR_PATH=/path/to/HyRANK
 bash run_hyrank_200.sh 1239
 ```
 
-每个脚本依次完成：**生成蒸馏 teacher（源标签，无需 checkpoint）→ 训练 → 单模型评估**。
+# Pavia/Houston: teacher (source labels only) -> train -> single-model eval; HyRANK: train -> eval (no distillation).
 
 ## 3. 训练配置
 
