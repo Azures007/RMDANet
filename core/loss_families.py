@@ -10,7 +10,9 @@ the family-level view used for reporting/ablation, so it does not change the
 optimisation order (and therefore not the accuracy).
 
     L_sup   (multi-view supervision) : source CE + PRAT styled CE + spectral aux CE
-    L_align (class-conditional align) : CCC + source metric + CORAL + LMMD (prototype removed in v7.3)
+    L_align (class-conditional align) : CCC + source metric + CORAL
+                                    + reliability-weighted class-mean matching
+                                      (linear-kernel MMD form; not DSAN multi-kernel LMMD)
     L_cons  (consistency regulariser) : style pair (composite) + scale MI + teacher soft (v7.3)
     L_self  (self-training)           : weighted pseudo-label CE
 """

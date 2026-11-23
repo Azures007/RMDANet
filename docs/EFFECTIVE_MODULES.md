@@ -13,7 +13,7 @@
 | L_align | 源特征度量对齐（hard-negative hinge） | 0.055 | 同上（`source_metric`） |
 | L_align | CCA 类条件原型对齐 | 0.5 | 同上（`cca`） |
 | L_align | CORAL 二阶对齐 | 0.3 | 同上（`coral`） |
-| L_align | LMMD 类条件均值对齐 | 0.3 | 同上（`lmmd`） |
+| L_align | 可靠性加权类条件均值匹配（线性核 MMD 形式；非 DSAN 多核 LMMD） | 0.3 | 同上（`lmmd`） |
 | L_cons | 源/风格化源一致性（配对） | 0.08 | 同上（`style_pair`） |
 | L_cons | 尺度权重互信息正则 | 0.01 | 同上（`scale_mi`） |
 | L_cons | EMA teacher 软一致性 | 0.12 | 同上（`teacher_soft`） |

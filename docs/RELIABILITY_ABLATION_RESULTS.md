@@ -1,5 +1,9 @@
 # 可靠性（Reliability）消融实验完整记录
 
+> 术语说明：本文件历史记录中的 “LMMD” 实际实现是**可靠性加权类条件均值匹配**
+> （线性核 MMD 形式，无核函数、无多核加权），**不是 DSAN 的多核 LMMD**；
+> “CCA” 实际是 **CCC（Class-Conditional Contrastive alignment）**。详见 `docs/TERMINOLOGY.md`。
+
 > 用途：后续论文写作、回复审稿、补充实验时直接引用。
 > 记录时间：2026-11-15（Asia/Shanghai）
 > 负责人：RMDANet 项目

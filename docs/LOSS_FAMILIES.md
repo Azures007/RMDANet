@@ -37,13 +37,13 @@ L = L_sup + λ1·L_align + λ2·L_cons + λ3·L_self
 |---|---|---|---|
 | Warm-up | 1–16 | L_sup + L_cons + L_align(CCC) | 源域监督 + 一致性 + CCC 预热 |
 | Adaptation | 17–24 | + L_self + 教师 soft | 开始伪标签自训练 |
-| Full | 25–50 | + LMMD（warm 8 epoch） | 完整对齐 |
+| Full | 25–50 | + class-mean matching（warm 8 epoch） | 完整对齐 |
 
 ## 4. 组级消融（用已有单子项消融聚合）
 
 | 损失族 | 删除后主要影响（seed1237） | 结论 |
 |---|---|---|
-| L_align | Pavia：CCC −10.96、Source Metric −7.97、CORAL −6.52、LMMD −2.17 | 必需 |
+| L_align | Pavia：CCC −10.96、Source Metric −7.97、CORAL −6.52、class-mean −2.17 | 必需 |
 | L_cons | Pavia：Style Pair（含尺度/中心）删除 −1.88、教师 soft −1.02、Scale MI −2.35 | 必需 |
 | L_sup / L_self | 训练核心，删除即无法学习 | 必需 |
 
