@@ -60,7 +60,7 @@
 | 项 | 现状 |
 |---|---|
 | `memory.update()` 与 open-set 判断顺序 | update 在前（1480 行）→ 未知样本已更新概率/特征/先验/原型；open-set 仅 `stable_mask &= ~unknown` |
-| 对齐损失 | CORAL/LMMD/CCA 只用 `stage2_weights`，与 unknown 无关 |
+| 对齐损失 | CORAL/class-mean matching/CCC 只用 `stage2_weights`，与 unknown 无关 |
 | HyRANK current 路径 | `current_pseudo_batch()` 的可靠性只有 confidence×margin×view，**无空间分量** |
 
 **诊断**（Sinkhorn，frac=0.2）：
