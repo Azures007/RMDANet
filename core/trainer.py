@@ -101,10 +101,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fusion_w_max", type=float, default=0.90)
     parser.add_argument("--use_gt_target_mask", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--target_gt_mix_ratio", type=float, default=0.0)
-    parser.add_argument("--lambda_cca", type=float, default=0.0)
-    parser.add_argument("--cca_start_epoch", type=int, default=40)
-    parser.add_argument("--cca_warm_epochs", type=int, default=0)
-    parser.add_argument("--cca_temperature", type=float, default=0.10)
+    # CCC = Class-Conditional Contrastive alignment (legacy name: CCA).
+    # Aliases keep old commands/configs working; dest names are unchanged so
+    # config keys (lambda_cca, ...) still load and the objective is identical.
+    parser.add_argument("--lambda_ccc", "--lambda_cca", dest="lambda_cca",
+                        type=float, default=0.0)
+    parser.add_argument("--ccc_start_epoch", "--cca_start_epoch", dest="cca_start_epoch",
+                        type=int, default=40)
+    parser.add_argument("--ccc_warm_epochs", "--cca_warm_epochs", dest="cca_warm_epochs",
+                        type=int, default=0)
+    parser.add_argument("--ccc_temperature", "--cca_temperature", dest="cca_temperature",
+                        type=float, default=0.10)
     # In strict mode the ratio is the TOTAL source-label budget, not only train.
     parser.add_argument("--strict_source_budget", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--source_budget_train_fraction", type=float, default=0.80)
@@ -1373,8 +1380,8 @@ def run_epoch(
                          if int(args.lmmd_warm_epochs) > 0 else 1.0)
             effective_lmmd_lambda = args.lambda_lmmd * lmmd_warm * maturity_factor
             effective_coral_lambda = args.lambda_coral * maturity_factor
-            cca_loss = source_loss.new_tensor(0.0)
-            cca_lambda = float(args.lambda_cca)
+            ccc_loss = source_loss.new_tensor(0.0)
+            ccc_lambda = float(args.lambda_cca)
             if (
                 args.lambda_cca > 0.0
                 and (args.align_maturity_gate or epoch >= args.cca_start_epoch)
@@ -1383,19 +1390,19 @@ def run_epoch(
                 and bool(memory.source_valid.all().item())
                 and maturity_factor > 0.0
             ):
-                cca_loss = memory.class_conditional_alignment(
+                ccc_loss = memory.class_conditional_alignment(
                     strong_target_output.features,
                     temperature=float(args.cca_temperature),
                     sample_weights=stage2_weights,
                 )
-                # CCA warm-up: 从 0 线性升到 lambda_cca
+                # CCC warm-up: 从 0 线性升到 lambda_ccc
                 warm = int(getattr(args, "cca_warm_epochs", 0))
                 if warm > 0:
                     used = (alignment_active_epochs if args.align_maturity_gate else epoch - args.cca_start_epoch)
                     progress = min(1.0, max(0.0, used / max(1, warm)))
-                    cca_lambda = args.lambda_cca * progress
+                    ccc_lambda = args.lambda_cca * progress
 
-            cca_lambda *= maturity_factor
+            ccc_lambda *= maturity_factor
 
             soft_lambda = float(getattr(args, "lambda_soft_consistency", 0.12))
             _distill_w = 0.0
@@ -1422,7 +1429,7 @@ def run_epoch(
                 + args.lambda_scale_mi * scale_mi
                 + effective_coral_lambda * coral_term
                 + effective_lmmd_lambda * lmmd_term
-                + cca_lambda * cca_loss
+                + ccc_lambda * ccc_loss
                 + pseudo_ramp * args.lambda_pseudo * pseudo_loss
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
                 + _distill_w * distill_term
@@ -1436,7 +1443,7 @@ def run_epoch(
                     "source_ce": source_loss.detach(),
                     "prat_styled_ce": ((args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision).detach(),
                     "spectral_aux_ce": (args.lambda_spectral_aux * spectral_aux).detach(),
-                    "cca": (cca_lambda * cca_loss).detach(),
+                    "ccc": (ccc_lambda * ccc_loss).detach(),
                     "source_metric": (args.lambda_source_metric * metric_loss).detach(),
                     "coral": (effective_coral_lambda * coral_term).detach(),
                     "lmmd": (effective_lmmd_lambda * lmmd_term).detach(),
@@ -1472,7 +1479,7 @@ def run_epoch(
             "reliability": reliability_batch.reliability.mean().detach(),
             "transfer": prat_metadata["mean_transfer"].detach(),
             "lmmd": lmmd_term.detach(),
-            "cca": cca_loss.detach(),
+            "ccc": ccc_loss.detach(),
             "maturity": source_loss.new_tensor(snapshot['maturity']),
             "alignment_scale": source_loss.new_tensor(maturity_factor),
             "alignment_active_epochs": source_loss.new_tensor(alignment_active_epochs),

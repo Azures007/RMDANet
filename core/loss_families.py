@@ -10,7 +10,7 @@ the family-level view used for reporting/ablation, so it does not change the
 optimisation order (and therefore not the accuracy).
 
     L_sup   (multi-view supervision) : source CE + PRAT styled CE + spectral aux CE
-    L_align (class-conditional align) : CCA + source metric + CORAL + LMMD (prototype removed in v7.3)
+    L_align (class-conditional align) : CCC + source metric + CORAL + LMMD (prototype removed in v7.3)
     L_cons  (consistency regulariser) : style pair (composite) + scale MI + teacher soft (v7.3)
     L_self  (self-training)           : weighted pseudo-label CE
 """
@@ -22,7 +22,7 @@ import torch
 
 FAMILY_MEMBERS: dict[str, tuple[str, ...]] = {
     "L_sup": ("source_ce", "prat_styled_ce", "spectral_aux_ce"),
-    "L_align": ("cca", "source_metric", "coral", "lmmd"),
+    "L_align": ("ccc", "source_metric", "coral", "lmmd"),
     "L_cons": ("style_pair", "scale_mi", "teacher_soft"),
     "L_self": ("pseudo_ce",),
 }
