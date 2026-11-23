@@ -1,33 +1,38 @@
-# Terminology: CCC and LMMD
+# Terminology
 
-This note fixes two names that do **not** match the standard methods of the
-same acronym.  Code comments, papers and reports should follow it.
+Two names in this codebase map to non-standard formulations; they are used
+consistently in code, configs, logs and the paper.
 
 ## CCC = Class-Conditional Contrastive alignment
 
-| Item | Value |
-|---|---|
-| What the code does | For each source class, builds a soft target prototype from softmax similarity to source prototypes; pulls the matching pair together and pushes the most similar wrong-class prototype away; loss = `softplus(neg - pos + 0.3)` |
-| Correct name | **CCC (Class-Conditional Contrastive Alignment)** |
-| Legacy name in code | `cca` / `lambda_cca` / `cca_start_epoch` / `cca_temperature` |
-| NOT | Canonical Correlation Analysis |
-| CLI compatibility | `--lambda_ccc` is now the preferred flag; `--lambda_cca` still works (same destination, same value) |
+- Implementation: `core/memory.py` `class_conditional_alignment()`.
+- Per source class it builds a soft target prototype from softmax similarity to
+  source prototypes, pulls the matching pair together and pushes the most
+  similar wrong-class prototype away: `softplus(neg - pos + 0.3)`.
+- Not Canonical Correlation Analysis.
 
-## LMMD = reliability-weighted class-conditional mean matching
+Naming used everywhere (no aliases are kept):
 
 | Item | Value |
 |---|---|
-| What the code does | Per class: source mean vs reliability-and-stable-mask weighted target mean, squared L2 distance, averaged over classes with enough support |
-| Correct description | Reliability-weighted class-conditional **mean matching** (a linear-kernel MMD form) |
-| NOT | DSAN's multi-kernel LMMD (no kernel functions, no multi-kernel weighting) |
+| CLI | `--lambda_ccc`, `--ccc_start_epoch`, `--ccc_warm_epochs`, `--ccc_temperature` |
+| Config keys | `lambda_ccc`, `ccc_start_epoch`, `ccc_warm_epochs`, `ccc_temperature` |
+| Telemetry/log keys | `ccc` |
 
-If a paper writes "we adopt DSAN's LMMD" together with a multi-kernel MMD
-formula, the formula does not match this repository.  Either describe the
-linear-kernel reliability-weighted form, or implement multi-kernel MMD.
+## RW-CMM = Reliability-Weighted Class-mean Matching
 
-## Compatibility note
+- Implementation: `core/v71_controls.py` `reliability_rwcmm()`.
+- Per class: squared L2 distance between the source mean and the
+  reliability-and-stable-mask weighted target mean; averaged over classes with
+  enough support.
+- This is a **linear-kernel** class-conditional mean matching, not DSAN's
+  multi-kernel Local Maximum Mean Discrepancy.
+- A paper must not call it "DSAN's LMMD" nor present a multi-kernel MMD formula.
 
-Internal config keys (`lambda_cca`, `cca_*`) and the argparse destination
-`lambda_cca` are kept unchanged so that existing configs and checkpoints
-reproduce exactly the same numbers.  Only user-facing names/comments and the
-loss-family telemetry key use `ccc`.
+Naming used everywhere (no aliases are kept):
+
+| Item | Value |
+|---|---|
+| CLI | `--lambda_rwcmm`, `--rwcmm_start_epoch`, `--rwcmm_warm_epochs`, `--rwcmm_min_samples` |
+| Config keys | same names |
+| Telemetry/log keys | `rwcmm`, `rwcmm_scale` |

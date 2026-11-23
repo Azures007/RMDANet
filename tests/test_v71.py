@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
 import numpy as np
 import torch
 from data import budgeted_source_split
-from v71_controls import (reliability_lmmd, maturity_snapshot,
+from v71_controls import (reliability_rwcmm, maturity_snapshot,
                           independent_spectral_view, js_agreement)
 
 
@@ -21,17 +21,17 @@ def test_exact_source_budget_train_and_val_only():
     assert sorted(np.unique(train).tolist()) == [0,1,2]
 
 
-def test_lmmd_drops_unreliable_target_classes():
+def test_rwcmm_drops_unreliable_target_classes():
     sf = torch.randn(8, 5, requires_grad=True)
     tf = torch.randn(8, 5, requires_grad=True)
     labels = torch.tensor([0,0,0,0,1,1,1,1])
-    zero = reliability_lmmd(sf, labels, tf, labels, torch.zeros(8,dtype=torch.bool),
+    zero = reliability_rwcmm(sf, labels, tf, labels, torch.zeros(8,dtype=torch.bool),
                             torch.ones(8),2)
     assert zero.item() == 0
     zero.backward()
     assert sf.grad.abs().sum() == 0
     sf.grad.zero_()
-    positive = reliability_lmmd(sf, labels, tf, labels,
+    positive = reliability_rwcmm(sf, labels, tf, labels,
                                 torch.ones(8,dtype=torch.bool),torch.ones(8),2)
     assert positive.item() > 0
     positive.backward()

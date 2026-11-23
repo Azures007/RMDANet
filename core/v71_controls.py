@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 
 
-def reliability_lmmd(source_features, source_labels, target_features,
+def reliability_rwcmm(source_features, source_labels, target_features,
                      target_labels, stable_mask, reliability, num_classes,
                      min_samples=2, min_effective=1.5, extra_weights=None):
     """Source-vs-reliable-target class-conditional mean alignment.

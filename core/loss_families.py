@@ -12,7 +12,7 @@ optimisation order (and therefore not the accuracy).
     L_sup   (multi-view supervision) : source CE + PRAT styled CE + spectral aux CE
     L_align (class-conditional align) : CCC + source metric + CORAL
                                     + reliability-weighted class-mean matching
-                                      (linear-kernel MMD form; not DSAN multi-kernel LMMD)
+                                      (linear-kernel MMD form; not DSAN multi-kernel RW-CMM)
     L_cons  (consistency regulariser) : style pair (composite) + scale MI + teacher soft (v7.3)
     L_self  (self-training)           : weighted pseudo-label CE
 """
@@ -24,7 +24,7 @@ import torch
 
 FAMILY_MEMBERS: dict[str, tuple[str, ...]] = {
     "L_sup": ("source_ce", "prat_styled_ce", "spectral_aux_ce"),
-    "L_align": ("ccc", "source_metric", "coral", "lmmd"),
+    "L_align": ("ccc", "source_metric", "coral", "rwcmm"),
     "L_cons": ("style_pair", "scale_mi", "teacher_soft"),
     "L_self": ("pseudo_ce",),
 }

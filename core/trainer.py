@@ -35,7 +35,7 @@ from memory import ReliabilityPrototypeMemory
 from model import DualReliabilityEncoder, ModelOutput, set_runtime_domain
 from prat import PhaseReliabilityResidualAmplitudeTransfer
 from loss_families import family_totals
-from v71_controls import (reliability_lmmd, maturity_snapshot, independent_spectral_view,
+from v71_controls import (reliability_rwcmm, maturity_snapshot, independent_spectral_view,
                           js_agreement)
 
 
@@ -101,17 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fusion_w_max", type=float, default=0.90)
     parser.add_argument("--use_gt_target_mask", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--target_gt_mix_ratio", type=float, default=0.0)
-    # CCC = Class-Conditional Contrastive alignment (legacy name: CCA).
-    # Aliases keep old commands/configs working; dest names are unchanged so
-    # config keys (lambda_cca, ...) still load and the objective is identical.
-    parser.add_argument("--lambda_ccc", "--lambda_cca", dest="lambda_cca",
-                        type=float, default=0.0)
-    parser.add_argument("--ccc_start_epoch", "--cca_start_epoch", dest="cca_start_epoch",
-                        type=int, default=40)
-    parser.add_argument("--ccc_warm_epochs", "--cca_warm_epochs", dest="cca_warm_epochs",
-                        type=int, default=0)
-    parser.add_argument("--ccc_temperature", "--cca_temperature", dest="cca_temperature",
-                        type=float, default=0.10)
+    # CCC = Class-Conditional Contrastive alignment.
+    parser.add_argument("--lambda_ccc", type=float, default=0.0)
+    parser.add_argument("--ccc_start_epoch", type=int, default=40)
+    parser.add_argument("--ccc_warm_epochs", type=int, default=0)
+    parser.add_argument("--ccc_temperature", type=float, default=0.10)
     # In strict mode the ratio is the TOTAL source-label budget, not only train.
     parser.add_argument("--strict_source_budget", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--source_budget_train_fraction", type=float, default=0.80)
@@ -119,7 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--alignment_maturity_min_classes", type=int, default=2)
     parser.add_argument("--alignment_maturity_min_value", type=float, default=0.15)
     parser.add_argument("--align_maturity_gate", action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument("--lmmd_min_samples", type=int, default=2)
+    parser.add_argument("--rwcmm_min_samples", type=int, default=2)
     parser.add_argument("--independent_target_reweight", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--probe_strength", type=float, default=0.025)
     parser.add_argument("--source_train_ratio", type=float, default=0.95)
@@ -215,9 +209,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lambda_pseudo", type=float, default=0.38)
     parser.add_argument("--lambda_soft_consistency", type=float, default=0.12)
     parser.add_argument("--lambda_coral", type=float, default=0.0)
-    parser.add_argument("--lambda_lmmd", type=float, default=0.0)
-    parser.add_argument("--lmmd_start_epoch", type=int, default=80)
-    parser.add_argument("--lmmd_warm_epochs", type=int, default=30)
+    parser.add_argument("--lambda_rwcmm", type=float, default=0.0)
+    parser.add_argument("--rwcmm_start_epoch", type=int, default=80)
+    parser.add_argument("--rwcmm_warm_epochs", type=int, default=30)
 
     parser.add_argument("--target_noise_std", type=float, default=0.004)
     parser.add_argument("--target_scale_std", type=float, default=0.015)
@@ -1325,10 +1319,10 @@ def run_epoch(
                 reliability_batch = memory.empty_batch(fallback_probability)
 
         # Stage 2: target-domain credibility (no target GT), used as a soft
-        # weight for CORAL / LMMD / CCA.  Warm-up keeps w == 1 early on.
+        # weight for CORAL / RW-CMM / CCA.  Warm-up keeps w == 1 early on.
         # STAGE2_GATING=1 -> full signals (conf x view x spatial x proto margin)
         # STAGE2_GATING=2 -> Stage-2b: prototype margin only, max downweight beta,
-        #                    applied to CORAL + CCA only (not LMMD).
+        #                    applied to CORAL + CCA only (not RW-CMM).
         stage2_weights = None
 
         with autocast_context(device, args.amp):
@@ -1353,38 +1347,38 @@ def run_epoch(
                     "soft": source_loss.new_tensor(0.0),
                 }
 
-            lmmd_term = source_loss.new_tensor(0.0)
+            rwcmm_term = source_loss.new_tensor(0.0)
             if (
-                args.lambda_lmmd > 0.0
-                and (args.align_maturity_gate or epoch >= args.lmmd_start_epoch)
+                args.lambda_rwcmm > 0.0
+                and (args.align_maturity_gate or epoch >= args.rwcmm_start_epoch)
                 and target_adaptation
                 and target_output is not None
                 and reliability_batch is not None
                 and reliability_batch.labels.numel() > 0
                 and maturity_factor > 0.0
             ):
-                lmmd_term = reliability_lmmd(
+                rwcmm_term = reliability_rwcmm(
                     source_output.features, source_y, target_output.features,
                     reliability_batch.labels, reliability_batch.stable_mask,
                     reliability_batch.reliability, memory.num_classes,
-                    min_samples=int(args.lmmd_min_samples),
+                    min_samples=int(args.rwcmm_min_samples),
                     extra_weights=None)
             coral_term = source_loss.new_tensor(0.0)
             if args.lambda_coral > 0.0 and maturity_factor > 0.0 and target_adaptation and target_output is not None:
                 coral_term = coral_loss(source_output.features, target_output.features)
             # Label-free maturity and warmup gates are applied to all aligners.
-            lmmd_time = (alignment_active_epochs if args.align_maturity_gate
-                         else epoch - args.lmmd_start_epoch + 1)
-            lmmd_warm = (min(1.0, max(0.0, lmmd_time /
-                                     max(1, int(args.lmmd_warm_epochs))))
-                         if int(args.lmmd_warm_epochs) > 0 else 1.0)
-            effective_lmmd_lambda = args.lambda_lmmd * lmmd_warm * maturity_factor
+            rwcmm_time = (alignment_active_epochs if args.align_maturity_gate
+                         else epoch - args.rwcmm_start_epoch + 1)
+            rwcmm_warm = (min(1.0, max(0.0, rwcmm_time /
+                                     max(1, int(args.rwcmm_warm_epochs))))
+                         if int(args.rwcmm_warm_epochs) > 0 else 1.0)
+            effective_rwcmm_lambda = args.lambda_rwcmm * rwcmm_warm * maturity_factor
             effective_coral_lambda = args.lambda_coral * maturity_factor
             ccc_loss = source_loss.new_tensor(0.0)
-            ccc_lambda = float(args.lambda_cca)
+            ccc_lambda = float(args.lambda_ccc)
             if (
-                args.lambda_cca > 0.0
-                and (args.align_maturity_gate or epoch >= args.cca_start_epoch)
+                args.lambda_ccc > 0.0
+                and (args.align_maturity_gate or epoch >= args.ccc_start_epoch)
                 and target_adaptation
                 and strong_target_output is not None
                 and bool(memory.source_valid.all().item())
@@ -1392,15 +1386,15 @@ def run_epoch(
             ):
                 ccc_loss = memory.class_conditional_alignment(
                     strong_target_output.features,
-                    temperature=float(args.cca_temperature),
+                    temperature=float(args.ccc_temperature),
                     sample_weights=stage2_weights,
                 )
                 # CCC warm-up: 从 0 线性升到 lambda_ccc
-                warm = int(getattr(args, "cca_warm_epochs", 0))
+                warm = int(getattr(args, "ccc_warm_epochs", 0))
                 if warm > 0:
-                    used = (alignment_active_epochs if args.align_maturity_gate else epoch - args.cca_start_epoch)
+                    used = (alignment_active_epochs if args.align_maturity_gate else epoch - args.ccc_start_epoch)
                     progress = min(1.0, max(0.0, used / max(1, warm)))
-                    ccc_lambda = args.lambda_cca * progress
+                    ccc_lambda = args.lambda_ccc * progress
 
             ccc_lambda *= maturity_factor
 
@@ -1428,7 +1422,7 @@ def run_epoch(
                 + (args.lambda_style_pair if args.use_prat else 0.0) * pair_loss
                 + args.lambda_scale_mi * scale_mi
                 + effective_coral_lambda * coral_term
-                + effective_lmmd_lambda * lmmd_term
+                + effective_rwcmm_lambda * rwcmm_term
                 + ccc_lambda * ccc_loss
                 + pseudo_ramp * args.lambda_pseudo * pseudo_loss
                 + pseudo_ramp * soft_lambda * teacher_losses["soft"]
@@ -1446,7 +1440,7 @@ def run_epoch(
                     "ccc": (ccc_lambda * ccc_loss).detach(),
                     "source_metric": (args.lambda_source_metric * metric_loss).detach(),
                     "coral": (effective_coral_lambda * coral_term).detach(),
-                    "lmmd": (effective_lmmd_lambda * lmmd_term).detach(),
+                    "rwcmm": (effective_rwcmm_lambda * rwcmm_term).detach(),
                     "style_pair": ((args.lambda_style_pair if args.use_prat else 0.0) * pair_loss).detach(),
                     "scale_mi": (args.lambda_scale_mi * scale_mi).detach(),
                     "teacher_soft": (pseudo_ramp * soft_lambda * teacher_losses["soft"]).detach(),
@@ -1478,12 +1472,12 @@ def run_epoch(
             "selected": reliability_batch.stable_mask.float().mean().detach(),
             "reliability": reliability_batch.reliability.mean().detach(),
             "transfer": prat_metadata["mean_transfer"].detach(),
-            "lmmd": lmmd_term.detach(),
+            "rwcmm": rwcmm_term.detach(),
             "ccc": ccc_loss.detach(),
             "maturity": source_loss.new_tensor(snapshot['maturity']),
             "alignment_scale": source_loss.new_tensor(maturity_factor),
             "alignment_active_epochs": source_loss.new_tensor(alignment_active_epochs),
-            "lmmd_scale": source_loss.new_tensor(effective_lmmd_lambda),
+            "rwcmm_scale": source_loss.new_tensor(effective_rwcmm_lambda),
             "unknown": (
                 open_set_unknown.detach()
                 if open_set_unknown is not None
@@ -1512,8 +1506,8 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
     """Effective (post-override) configuration actually used by this run."""
     lambda_keys = (
         "lambda_style_supervision", "lambda_source_metric", "lambda_style_pair",
-        "lambda_coral", "lambda_lmmd",
-        "lambda_cca", "lambda_pseudo", "lambda_soft_consistency", "lambda_scale_mi",
+        "lambda_coral", "lambda_rwcmm",
+        "lambda_ccc", "lambda_pseudo", "lambda_soft_consistency", "lambda_scale_mi",
         "lambda_spectral_aux",
     )
     snapshot: dict[str, Any] = {
@@ -1626,7 +1620,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if not 0.0 < float(args.source_budget_train_fraction) <= 1.0:
         raise ValueError("source_budget_train_fraction must be in (0, 1]")
     set_seed(args.seed, args.deterministic)
-    _zero_align = [k for k in ("lambda_cca", "lambda_coral", "lambda_lmmd")
+    _zero_align = [k for k in ("lambda_ccc", "lambda_coral", "lambda_rwcmm")
                    if float(getattr(args, k, 0.0)) <= 0.0]
     if _zero_align:
         print("[config][WARN] alignment losses disabled (weight<=0): "
@@ -1811,7 +1805,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 f"epoch {epoch:03d}/{args.epochs} "
                 f"loss={metrics['loss']:.4f} sup={metrics['sup']:.4f} "
                 f"pseudo_eff={metrics['pseudo_effective']:.4f} pRamp={metrics['pseudo_ramp']:.2f} "
-                f"LMMD={metrics['lmmd']:.4f} CCC={metrics['ccc']:.4f} "
+                f"RW-CMM={metrics['rwcmm']:.4f} CCC={metrics['ccc']:.4f} "
                 f"maturity={metrics['maturity']:.3f} align_gate={metrics['alignment_scale']:.2f} "
                 f"rel={metrics['reliability']:.3f} "
                 f"selected={100.0 * metrics['selected']:.1f}% transfer={metrics['transfer']:.4f} "

@@ -47,7 +47,7 @@ def test_effective_snapshot_records_key_fields(monkeypatch):
     assert snapshot["use_spectral_aux"] is True
     assert snapshot["patch_size"] == 7
     assert snapshot["pool_alpha_logit"] == -4.0
-    assert "lambda_cca" in snapshot["loss_lambdas"]
+    assert "lambda_ccc" in snapshot["loss_lambdas"]
     assert snapshot["env"] == {}
 
 
