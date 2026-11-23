@@ -1811,7 +1811,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 f"epoch {epoch:03d}/{args.epochs} "
                 f"loss={metrics['loss']:.4f} sup={metrics['sup']:.4f} "
                 f"pseudo_eff={metrics['pseudo_effective']:.4f} pRamp={metrics['pseudo_ramp']:.2f} "
-                f"LMMD={metrics['lmmd']:.4f} CCA={metrics['cca']:.4f} "
+                f"LMMD={metrics['lmmd']:.4f} CCC={metrics['ccc']:.4f} "
                 f"maturity={metrics['maturity']:.3f} align_gate={metrics['alignment_scale']:.2f} "
                 f"rel={metrics['reliability']:.3f} "
                 f"selected={100.0 * metrics['selected']:.1f}% transfer={metrics['transfer']:.4f} "
