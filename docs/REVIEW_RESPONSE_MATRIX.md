@@ -140,3 +140,9 @@
 3. **开源集/未知度信号在无目标标签时退化为置信度**（AUC 0.57），无法支撑"共享类可信度"叙事；
 4. **唯一稳定有效的增量来自独立的源监督光谱证据**（MS→S2，3 seed 88.79）；
 5. 若要继续冲 90，只剩**外部预训练表示（HyperSIGMA）**或**更多源标签**（360/类 89.47，但超协议预算）。
+
+---
+
+> Note (v1.2.1): the `current` pseudo-label path has been removed from the code
+> base; every dataset now uses `history`. Statements above that mention
+> `current_pseudo_batch()` are historical records and no longer describe the code.
