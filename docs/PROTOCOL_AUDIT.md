@@ -1,7 +1,7 @@
 # Pavia 协议一致性审计（2026-11-21）
 
 审计对象：本仓库 Pavia 180/类 实验 vs MTLDA（2025）论文声明。
-脚本：`docs/RELIABILITY_ABLATION_RESULTS.md （历史记录）/protocol_audit.py`；原始输出：`/root/autodl-tmp/protocol_audit.json`。
+脚本：`tests/test_protocol_guards.py`；历史原始输出已随实验日志移除。
 
 ## 1. 数据文件
 
@@ -56,7 +56,7 @@
 
 ## 7. 复现进展（2026-11-21）
 
-- 独立分支已建立：`docs/RELIABILITY_ABLATION_RESULTS.md （历史记录）/mtlda_pavia.py`（patch 9、60 epochs、180/类、同评价口径）。
+- 该对比为独立实验，不属于本仓库的可复现主流程。
 - 首轮完整对抗训练塌缩（OA 7.1%），加源 CE 正则后仍塌缩（7.1%）。
 - 仅源域监督诊断：目标 OA **67.66%**（patch 9、简单 3-conv 编码器），显著低于 RMDANet 基座 87.32，
   说明当前复现的网络/训练规模与原论文差距大，**不能据此判断训练范式**。
