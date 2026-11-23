@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pavia UDA baseline comparison under the RMDANet protocol.
-#   source: PaviaU (180 labelled samples per class)
+#   source: PaviaU (200 labelled samples per class, patch 5)
 #   target: PaviaC (30000 unlabelled patches for training)
 #   50 epochs x 40 steps = 2000 updates, batch 128, patch 7, lr 1e-3
 set -uo pipefail
@@ -21,7 +21,7 @@ for M in dan dann jan; do
   python -u "baselines/${M}.py" \
     --dataset pavia --seed "$SEED" \
     --epochs 50 --steps-per-epoch 40 --batch-size 128 \
-    --source-per-class 180 --lr 1e-3 --out-root "$OUT" \
+    --source-per-class 200 --patch-size 5 --lr 1e-3 --out-root "$OUT" \
     2>&1 | tee "/root/autodl-tmp/bench_${M}_seed${SEED}.log"
 done
 

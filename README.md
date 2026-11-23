@@ -78,7 +78,7 @@ ablate_4rows.py            training/eval entry (module switches, profiles)
 core/                      model, data, memory, losses, PRAT, trainer
 datasets/*/config.yaml     per-dataset settings
 scripts/                   locked evaluator, spectral teacher builder
-baselines/                 comparison methods (DAN, DANN, JAN, ...)
+baselines/                 comparison methods (simplified re-implementations)
 tests/                     protocol and unit tests
 run_*_200.sh               one-command reproduction
 ```

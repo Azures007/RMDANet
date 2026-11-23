@@ -1,6 +1,15 @@
 """Shared protocol for UDA baselines on our HSI data.
 
-All baselines use the SAME data pipeline as RMDANet:
+All baselines use the SAME data pipeline as RMDANet.
+
+NOTE ON FIDELITY: the adaptation losses below are compact re-implementations of
+the original methods (DAN/DANN/JAN/...), not the authors' official code; for a
+paper submission either use the official implementations or label this table as
+"simplified".  Evaluation here is patch-wise (trainer.evaluate_target); the main
+RMDANet numbers use scripts/final_eval_locked.py --sliding, so a strict
+comparison must re-score both with the same evaluator.
+
+Original protocol:
   * PaviaU -> PaviaC (or Houston/HyRANK) via core/data.py
   * per-pixel L2 normalization, band alignment, patch 7x7
   * exactly `source-per-class` labelled source samples per class
@@ -159,7 +168,7 @@ def train_baseline(
     steps_per_epoch: int = 40,
     batch_size: int = 128,
     lr: float | None = None,
-    source_per_class: int = 180,
+    source_per_class: int = 200,
     out_root: str = "results_benchmark",
     normalize_mode: str = "l2",
     extra: dict | None = None,

@@ -19,7 +19,7 @@ for M in mtlda cacl uipcl pcdm vcmoe; do
   python -u "baselines/${M}.py" \
     --dataset pavia --seed "$SEED" \
     --epochs 50 --steps-per-epoch 40 --batch-size 128 \
-    --source-per-class 180 --lr 1e-3 --normalize-mode median --out-root "$OUT" \
+    --source-per-class 200 --patch-size 5 --lr 1e-3 --normalize-mode median --out-root "$OUT" \
     2>&1 | tee "/root/autodl-tmp/bench_${M}_median_seed${SEED}.log"
 done
 

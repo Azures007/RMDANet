@@ -254,12 +254,7 @@ ABLATION_DESCRIPTIONS: dict[str, str] = {
     "prat_phase_energy": "Phase and energy gated residual transfer",
     "prat_replace": "Hard low-frequency amplitude replacement",
     "rel_no_prob_history": "Full model without probability-history labels",
-    "rel_no_time": "Full model without age/streak reliability",
-    "rel_no_feature": "Full model without feature-drift reliability",
-    "rel_no_view": "Full model without teacher/student/strong-view agreement",
-    "rel_no_guard": "Full model without frozen semantic guard",
     "rel_no_proto_veto": "Full model without source-prototype reliability/veto",
-    "rel_no_spatial": "Full model without spatial reliability/veto/loss",
     "proto_source_only": "CEMPA with source anchors only",
     "proto_single_fixed": "One target prototype per class, fixed update and fixed anchor weight",
     "proto_multi_unweighted": "Three target subprototypes, unweighted update and fixed anchor weight",
@@ -340,18 +335,8 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
         args.prat_mode = profile.removeprefix("prat_")
     elif profile == "rel_no_prob_history":
         args.use_probability_history = False
-    elif profile == "rel_no_time":
-        pass  # deprecated profile: only removed no-op switches
-    elif profile == "rel_no_feature":
-        pass  # deprecated profile: only removed no-op switches
-    elif profile == "rel_no_view":
-        pass  # deprecated profile: only removed no-op switches
-    elif profile == "rel_no_guard":
-        pass  # deprecated profile: only removed no-op switches
     elif profile == "rel_no_proto_veto":
         args.use_prototype_veto = False
-    elif profile == "rel_no_spatial":
-        pass  # deprecated profile: only removed no-op switches
     elif profile == "proto_source_only":
         args.use_target_prototypes = False
     elif profile == "proto_single_fixed":

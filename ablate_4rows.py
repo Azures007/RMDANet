@@ -96,8 +96,12 @@ def apply_ablate(args):
             args.pseudo_mode = "history"
             args.use_probability_history = True
     else:
+        # RTML off: no pseudo-label supervision at all (memory may still update,
+        # but its labels are never used in the loss).
         args.pseudo_mode = "history"
-        args.use_probability_history = True
+        args.use_probability_history = False
+        args.lambda_pseudo = 0.0
+        args.lambda_soft_consistency = 0.0
         args.use_prototype_veto = False
         args.use_target_prototypes = False
         args.reliability_weighted_prototype_update = False
