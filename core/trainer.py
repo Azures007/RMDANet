@@ -164,16 +164,6 @@ def build_parser() -> argparse.ArgumentParser:
             "Ignored for Houston and all other dataset pairs."
         ),
     )
-    parser.add_argument(
-        "--prototype_align_flag",
-        action=argparse.BooleanOptionalAction,
-        default=False,
-        help=(
-            "Enable PaviaU->PaviaC-only source-class prototype alignment using "
-            "high-confidence target pseudo labels. No effect on other dataset pairs."
-        ),
-    )
-
     parser.add_argument("--prat_style_max", type=float, default=0.64)
     parser.add_argument("--prat_warm_epochs", type=int, default=55)
     parser.add_argument("--prat_ema_momentum", type=float, default=0.96)
@@ -246,7 +236,6 @@ ABLATION_DESCRIPTIONS: dict[str, str] = {
     "main_prat": "Source supervision plus PRAT, without target self-training",
     "main_ema_st": "PRAT plus current-epoch EMA pseudo-label self-training",
     "main_reliability": "PRAT plus cross-epoch unified reliability, without prototypes/guard/spatial",
-    "main_rmpm": "PRAT plus unified reliability and multi-prototype RMPM, without guard/spatial",
     "full": "Complete RMPDA-Net model",
     "prat_off_fulladapt": "Full high-level adaptation without PRAT",
     "prat_fixed": "Fixed low-frequency residual amplitude transfer",
@@ -327,8 +316,6 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     elif profile == "main_reliability":
         args.use_prototype_veto = False
         args.use_target_prototypes = False
-    elif profile == "main_rmpm":
-        pass  # deprecated profile: only removed no-op switches
     elif profile == "prat_off_fulladapt":
         args.use_prat = False
     elif profile in {"prat_fixed", "prat_phase", "prat_phase_energy", "prat_replace"}:
@@ -443,74 +430,6 @@ def autocast_context(device: torch.device, enabled: bool):
     if not enabled:
         return nullcontext()
     return torch.autocast(device_type=device.type, dtype=torch.float16, enabled=device.type == "cuda")
-
-
-def _run_online_slic_finetune(model, args, device, source_dataset, target_dataset):
-    """In-process SLIC pseudo-label refinement + short fine-tune (no checkpoint IO)."""
-    import numpy as np
-    from data import PatchDataset
-    try:
-        from skimage.segmentation import slic
-    except Exception:
-        print("[online-slic] skimage missing; skipped")
-        return
-    image = target_dataset.image
-    radius = getattr(target_dataset, "extra_radius", target_dataset.patch_size // 2)
-    coordinates = target_dataset.coordinates
-    coords_padded = coordinates + radius
-    probe = PatchDataset(image, coordinates, patch_size=args.patch_size, labels=None, augment=False)
-    loader = data.DataLoader(probe, batch_size=256, shuffle=False, num_workers=0)
-    probs = []
-    model.eval()
-    with torch.no_grad():
-        for batch in loader:
-            probs.append(torch.softmax(model(batch[0].to(device)).logits.float(), dim=1).cpu())
-    probs = torch.cat(probs)
-    confidence, prediction = probs.max(dim=1)
-    bands = image[:, :, :3] if image.shape[2] >= 3 else image
-    segments = slic(bands, n_segments=int(getattr(args, "online_slic_segments", 3000)),
-                    compactness=10.0, start_label=0, channel_axis=-1)
-    seg_ids = segments[coords_padded[:, 0], coords_padded[:, 1]]
-    pred_np = prediction.numpy(); conf_np = confidence.numpy()
-    majority = {}
-    thr = float(getattr(args, "online_slic_conf", 0.80))
-    for sid in np.unique(seg_ids):
-        sel = (seg_ids == sid) & (conf_np >= thr)
-        if sel.sum() == 0:
-            continue
-        vals, counts = np.unique(pred_np[sel], return_counts=True)
-        majority[int(sid)] = int(vals[counts.argmax()])
-    refined = np.array([majority.get(int(sid), pred_np[i]) for i, sid in enumerate(seg_ids)], dtype=np.int64)
-    print(f"[online-slic] refined labels (changed {float((refined != pred_np).mean()):.3f})")
-    target_ds = PatchDataset(image, coordinates, patch_size=args.patch_size, labels=refined, augment=True)
-    bs = int(getattr(args, "batch_size", 32))
-    steps = int(getattr(args, "online_slic_steps", 150))
-    epochs = int(getattr(args, "online_slic_epochs", 6))
-    lr = float(getattr(args, "online_slic_lr", 1e-4))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=4e-4)
-    src_loader = data.DataLoader(source_dataset, batch_size=bs, shuffle=True, num_workers=0)
-    tgt_loader = data.DataLoader(target_ds, batch_size=bs, shuffle=True, num_workers=0)
-    model.train()
-    for epoch in range(epochs):
-        src_iter, tgt_iter = iter(src_loader), iter(tgt_loader)
-        total = 0.0
-        for _ in range(steps):
-            try:
-                sx, sy = next(src_iter)
-            except StopIteration:
-                src_iter = iter(src_loader); sx, sy = next(src_iter)
-            try:
-                tx, ty = next(tgt_iter)
-            except StopIteration:
-                tgt_iter = iter(tgt_loader); tx, ty = next(tgt_iter)
-            loss = F.cross_entropy(model(sx.to(device)).logits, sy.to(device))
-            loss = loss + 0.5 * F.cross_entropy(model(tx.to(device)).logits, ty.to(device))
-            optimizer.zero_grad(set_to_none=True)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
-            optimizer.step()
-            total += float(loss.detach())
-        print(f"[online-slic] epoch {epoch + 1}/{epochs} loss={total / max(1, steps):.4f}")
 
 
 def make_grad_scaler(enabled: bool):
@@ -1096,10 +1015,6 @@ def build_target_adaptation_loader(
         pin_memory=torch.cuda.is_available(),
         worker_init_fn=seed_worker,
     )
-
-
-def prototype_align_flagment_enabled(args: argparse.Namespace) -> bool:
-    return bool(getattr(args, "prototype_align_flag", False))
 
 
 def run_epoch(
@@ -1731,8 +1646,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         f"target={args.target_name} seed={args.seed}"
     )
     print(f"Ablation definition: {ABLATION_DESCRIPTIONS[args.ablation_id]}")
-    if prototype_align_flagment_enabled(args):
-        print("[deprecated] prototype_align_flag is ignored (independent prototype alignment loss was removed in v7.3).")
     print(
         f"bands={loaders['bands']} classes={loaders['num_classes']} "
         f"source_samples={loaders['source_samples']} target_samples={loaders['target_samples']}"
@@ -1907,13 +1820,6 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         selected_state = copy.deepcopy(candidates[0]["state"])
     student.load_state_dict(selected_state, strict=True)
     teacher.load_state_dict(selected_state, strict=True)
-    if bool(getattr(args, "online_slic", False)):
-        try:
-            _run_online_slic_finetune(student, args, device,
-                                      loaders["source_loader"].dataset, loaders["target_loader"].dataset)
-            teacher.load_state_dict(student.state_dict(), strict=True)
-        except Exception as exc:
-            print(f"[online-slic] skipped: {exc}")
     base_record = {
         "epoch": 0,
         "score": float(candidates[0]["score"]),

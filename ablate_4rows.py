@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Combined ablation for the clean v7.0 build.
+"""Ablation entry: dataset profiles (best config) plus explicit module switches.
 
-Presets (--row).  ``full`` must equal the released final configuration:
-  base      prat0 pool=gap    fusion=off          rmpm0
-  drse      prat0 pool=guided fusion=off          rmpm0  (legacy row: keeps the
-                                                        historical fusion=off)
-  prat      prat1 pool=gap    fusion=off          rmpm0
-  drse_prat prat1 pool=guided fusion=off          rmpm0  (legacy row)
-  full      prat1 pool=guided fusion=bidirectional rmpm1 (released final model)
+Rows (``--row``):
+  base       prat=0 pool=gap     fusion=off           rmpm=0
+  drse       prat=0 pool=guided  fusion=off           rmpm=0
+  prat       prat=1 pool=gap     fusion=off           rmpm=0
+  drse_prat  prat=1 pool=guided  fusion=off           rmpm=0
+  full       prat=1 pool=guided  fusion=bidirectional rmpm=1
 
-Arbitrary combination (--tag NAME --prat 0/1 --pool guided/gap
-                        --fusion reliable/bidirectional/off --rmpm 0/1)
+Explicit combination:
+  --abl-prat 0/1 --abl-pool guided/gap --abl-fusion reliable/bidirectional/off
+  --abl-rmpm 0/1 [--abl-proto 0/1] [--abl-history 0/1] --tag NAME
 """
 import os
 import sys

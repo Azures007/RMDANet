@@ -1,4 +1,4 @@
-# Pavia 协议一致性审计（2026-11-21）
+# 历史审计记录：Pavia 180/类 实验 vs MTLDA（2025）
 
 审计对象：本仓库 Pavia 180/类 实验 vs MTLDA（2025）论文声明。
 脚本：`tests/test_protocol_guards.py`；历史原始输出已随实验日志移除。
