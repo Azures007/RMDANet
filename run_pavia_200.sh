@@ -23,7 +23,7 @@ TAG="pavia_200_seed${SEED}"
 echo "==== train: PAVIA_BEST profile ===="
 PAVIA_BEST=1 \
 $PY -u ablate_4rows.py --dataset pavia --seed "$SEED" --gpu 0 --num_workers 2 \
-  --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rtml 1 --tag "$TAG"
+  --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 --tag "$TAG"
 
 BASE="results_ablation_clean/pavia/${TAG}_seed${SEED}"
 echo "==== single-model evaluation (full image, adaptive smooth) ===="

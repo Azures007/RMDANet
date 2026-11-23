@@ -2,15 +2,15 @@
 """Combined ablation for the clean v7.0 build.
 
 Presets (--row).  ``full`` must equal the released final configuration:
-  base      prat0 pool=gap    fusion=off          rtml0
-  drse      prat0 pool=guided fusion=off          rtml0  (legacy row: keeps the
+  base      prat0 pool=gap    fusion=off          rmpm0
+  drse      prat0 pool=guided fusion=off          rmpm0  (legacy row: keeps the
                                                         historical fusion=off)
-  rftm      prat1 pool=gap    fusion=off          rtml0
-  drse_rftm prat1 pool=guided fusion=off          rtml0  (legacy row)
-  full      prat1 pool=guided fusion=bidirectional rtml1 (released final model)
+  prat      prat1 pool=gap    fusion=off          rmpm0
+  drse_prat prat1 pool=guided fusion=off          rmpm0  (legacy row)
+  full      prat1 pool=guided fusion=bidirectional rmpm1 (released final model)
 
 Arbitrary combination (--tag NAME --prat 0/1 --pool guided/gap
-                        --fusion reliable/bidirectional/off --rtml 0/1)
+                        --fusion reliable/bidirectional/off --rmpm 0/1)
 """
 import os
 import sys
@@ -28,12 +28,12 @@ PAVIA_DATA = os.environ.get(
 )
 
 ROWS = {
-    "base":      dict(prat=0, pool="gap",    fusion="off", rtml=0),
-    "drseoff":   dict(prat=0, pool="gap",    fusion="off", rtml=0, drse=0),
-    "drse":      dict(prat=0, pool="guided", fusion="off", rtml=0),
-    "rftm":      dict(prat=1, pool="gap",    fusion="off", rtml=0),
-    "drse_rftm": dict(prat=1, pool="guided", fusion="off", rtml=0),
-    "full":      dict(prat=1, pool="guided", fusion="bidirectional", rtml=1),
+    "base":      dict(prat=0, pool="gap",    fusion="off", rmpm=0),
+    "drseoff":   dict(prat=0, pool="gap",    fusion="off", rmpm=0, drse=0),
+    "drse":      dict(prat=0, pool="guided", fusion="off", rmpm=0),
+    "prat":      dict(prat=1, pool="gap",    fusion="off", rmpm=0),
+    "drse_prat": dict(prat=1, pool="guided", fusion="off", rmpm=0),
+    "full":      dict(prat=1, pool="guided", fusion="bidirectional", rmpm=1),
 }
 
 _orig_apply = trainer.apply_ablation_profile
@@ -74,7 +74,7 @@ def apply_ablate(args):
         args.spectral_fusion_mode = "off"
         args.use_spectral_aux = False
 
-    if row["rtml"]:
+    if row["rmpm"]:
         if row.get("history") is not None:
             _pseudo = "history"
         elif _cfg_pseudo in {"history", "off"}:
@@ -96,7 +96,7 @@ def apply_ablate(args):
             args.pseudo_mode = "history"
             args.use_probability_history = True
     else:
-        # RTML off: no pseudo-label supervision at all (memory may still update,
+        # RMPM off: no pseudo-label supervision at all (memory may still update,
         # but its labels are never used in the loss).
         args.pseudo_mode = "history"
         args.use_probability_history = False
@@ -121,7 +121,7 @@ def main():
     p.add_argument("--abl-prat", type=int, choices=[0, 1])
     p.add_argument("--abl-pool", choices=["guided", "gap"])
     p.add_argument("--abl-fusion", choices=["reliable", "off", "bidirectional"])
-    p.add_argument("--abl-rtml", type=int, choices=[0, 1])
+    p.add_argument("--abl-rmpm", type=int, choices=[0, 1])
     p.add_argument("--abl-proto", type=int, choices=[0, 1])
     p.add_argument("--abl-history", type=int, choices=[0, 1])
     p.add_argument("--dataset", choices=sorted(DATASET_DIR), required=True)
@@ -131,10 +131,10 @@ def main():
 
     if a.tag:
         missing = [n for n, v in (("prat", a.abl_prat), ("pool", a.abl_pool),
-                                  ("fusion", a.abl_fusion), ("rtml", a.abl_rtml)) if v is None]
+                                  ("fusion", a.abl_fusion), ("rmpm", a.abl_rmpm)) if v is None]
         if missing:
             raise SystemExit(f"--tag requires explicit: {', '.join('--' + m for m in missing)}")
-        cfg = dict(prat=a.abl_prat, pool=a.abl_pool, fusion=a.abl_fusion, rtml=a.abl_rtml,
+        cfg = dict(prat=a.abl_prat, pool=a.abl_pool, fusion=a.abl_fusion, rmpm=a.abl_rmpm,
                    drse=(1 if a.abl_drse is None else a.abl_drse),
                    proto=a.abl_proto, history=a.abl_history)
         run_name = a.tag

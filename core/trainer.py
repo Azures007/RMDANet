@@ -58,7 +58,7 @@ def coral_loss(source_features, target_features):
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Standalone strict unsupervised dual-reliability hyperspectral domain adaptation"
+        description="Standalone strict unsupervised RMPDA-Net hyperspectral domain adaptation"
     )
     parser.add_argument("--data_path", type=str, default="./Datasets/Houston/")
     parser.add_argument("--save_path", type=str, default="./results_standalone_dual_reliability/")
@@ -190,10 +190,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pseudo_confidence", type=float, default=0.92)
     parser.add_argument("--pseudo_margin", type=float, default=0.10)
     parser.add_argument("--reliability_threshold", type=float, default=0.55)
-    parser.add_argument("--cempa_class_cap", type=int, default=12)
-    parser.add_argument("--cempa_num_subprototypes", type=int, default=4)
-    parser.add_argument("--cempa_min_age", type=int, default=2)
-    parser.add_argument("--cempa_min_streak", type=int, default=2)
+    parser.add_argument("--rmpm_class_cap", type=int, default=12)
+    parser.add_argument("--rmpm_num_subprototypes", type=int, default=4)
+    parser.add_argument("--rmpm_min_age", type=int, default=2)
+    parser.add_argument("--rmpm_min_streak", type=int, default=2)
     parser.add_argument(
         "--pseudo_min_per_class",
         type=int,
@@ -246,8 +246,8 @@ ABLATION_DESCRIPTIONS: dict[str, str] = {
     "main_prat": "Source supervision plus PRAT, without target self-training",
     "main_ema_st": "PRAT plus current-epoch EMA pseudo-label self-training",
     "main_reliability": "PRAT plus cross-epoch unified reliability, without prototypes/guard/spatial",
-    "main_cempa": "PRAT plus unified reliability and multi-prototype CEMPA, without guard/spatial",
-    "full": "Complete dual-reliability model",
+    "main_rmpm": "PRAT plus unified reliability and multi-prototype RMPM, without guard/spatial",
+    "full": "Complete RMPDA-Net model",
     "prat_off_fulladapt": "Full high-level adaptation without PRAT",
     "prat_fixed": "Fixed low-frequency residual amplitude transfer",
     "prat_phase": "Phase-coherence gated residual transfer",
@@ -255,7 +255,7 @@ ABLATION_DESCRIPTIONS: dict[str, str] = {
     "prat_replace": "Hard low-frequency amplitude replacement",
     "rel_no_prob_history": "Full model without probability-history labels",
     "rel_no_proto_veto": "Full model without source-prototype reliability/veto",
-    "proto_source_only": "CEMPA with source anchors only",
+    "proto_source_only": "RMPM with source anchors only",
     "proto_single_fixed": "One target prototype per class, fixed update and fixed anchor weight",
     "proto_multi_unweighted": "Three target subprototypes, unweighted update and fixed anchor weight",
     "proto_multi_weighted": "Three target subprototypes, reliability-weighted update and fixed anchor weight",
@@ -327,7 +327,7 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     elif profile == "main_reliability":
         args.use_prototype_veto = False
         args.use_target_prototypes = False
-    elif profile == "main_cempa":
+    elif profile == "main_rmpm":
         pass  # deprecated profile: only removed no-op switches
     elif profile == "prat_off_fulladapt":
         args.use_prat = False
@@ -340,23 +340,23 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     elif profile == "proto_source_only":
         args.use_target_prototypes = False
     elif profile == "proto_single_fixed":
-        args.cempa_num_subprototypes = 1
+        args.rmpm_num_subprototypes = 1
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
     elif profile == "proto_multi_unweighted":
-        args.cempa_num_subprototypes = 3
+        args.rmpm_num_subprototypes = 3
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
     elif profile == "proto_multi_weighted":
-        args.cempa_num_subprototypes = 3
+        args.rmpm_num_subprototypes = 3
         args.reliability_weighted_prototype_update = True
         args.adaptive_anchor = False
     elif profile == "proto_adaptive":
-        args.cempa_num_subprototypes = 3
+        args.rmpm_num_subprototypes = 3
         args.reliability_weighted_prototype_update = True
         args.adaptive_anchor = True
     elif profile == "proto_full3":
-        args.cempa_num_subprototypes = 3
+        args.rmpm_num_subprototypes = 3
     elif profile == "aspp_single":
         args.aspp_mode = "single"
     elif profile == "aspp_equal":
@@ -1535,7 +1535,7 @@ def audit_runtime_config(args: argparse.Namespace, run_dir: Path) -> dict[str, A
     warnings = []
     if int(getattr(args, "pseudo_min_per_class", 0)) <= 0:
         warnings.append("pseudo_min_per_class=0: class-starvation rescue is disabled "
-                        "(cempa_min_age / cempa_min_streak have no effect)")
+                        "(rmpm_min_age / rmpm_min_streak have no effect)")
     snapshot["audit_warnings"] = warnings
     (run_dir / "run_config.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1692,16 +1692,16 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         probability_momentum=0.92,
         feature_momentum=0.94,
         target_prior_momentum=0.985,
-        num_subprototypes=args.cempa_num_subprototypes,
+        num_subprototypes=args.rmpm_num_subprototypes,
         source_prototype_momentum=0.97,
         target_prototype_update_rate=0.16,
         target_prototype_create_similarity=0.90,
         reliability_threshold=args.reliability_threshold,
         pseudo_confidence=args.pseudo_confidence,
         pseudo_margin=args.pseudo_margin,
-        class_cap=args.cempa_class_cap,
-        min_age=args.cempa_min_age,
-        min_streak=args.cempa_min_streak,
+        class_cap=args.rmpm_class_cap,
+        min_age=args.rmpm_min_age,
+        min_streak=args.rmpm_min_streak,
         pseudo_min_per_class=int(getattr(args, "pseudo_min_per_class", 0)),
         use_probability_history=args.use_probability_history,
         use_target_prototypes=args.use_target_prototypes,
@@ -1726,7 +1726,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     log_path = run_dir / "training_log.jsonl"
 
     print(
-        "Standalone dual-reliability UDA ablation | "
+        "Standalone RMPDA-Net UDA ablation | "
         f"id={args.ablation_id} device={device} source={args.source_name} "
         f"target={args.target_name} seed={args.seed}"
     )

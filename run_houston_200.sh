@@ -17,7 +17,7 @@ TAG="houston_200_seed${SEED}"
 echo "==== train: HOUSTON_BEST profile ===="
 HOUSTON_BEST=1 \
 $PY -u ablate_4rows.py --dataset houston --seed "$SEED" --gpu 0 --num_workers 2 \
-  --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rtml 1 --tag "$TAG"
+  --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 --tag "$TAG"
 
 BASE="results_ablation_clean/houston/${TAG}_seed${SEED}"
 echo "==== evaluation (full image, adaptive smooth) ===="

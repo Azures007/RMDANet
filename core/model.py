@@ -302,7 +302,7 @@ class CosineClassifier(nn.Module):
         return scale * (features @ weight.t())
 
 
-class SpectralReliabilityFusion(nn.Module):
+class CARF(nn.Module):
     def __init__(
         self,
         feature_dim: int,
@@ -521,7 +521,7 @@ class DualReliabilityEncoder(nn.Module):
             self.spectral_encoder = None
         self.classifier = CosineClassifier(self.projection_dim, self.num_classes, initial_scale=12.0)
         if self.use_spectral_branch:
-            self.spectral_fusion = SpectralReliabilityFusion(
+            self.spectral_fusion = CARF(
                 self.projection_dim,
                 mode=spectral_fusion_mode,
                 fusion_alpha=fusion_alpha,

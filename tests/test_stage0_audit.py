@@ -18,7 +18,7 @@ def test_full_row_matches_released_configuration():
     """`--row full` must be the released model: bidirectional fusion + spectral aux."""
     full = ablate_4rows.ROWS["full"]
     assert full["prat"] == 1
-    assert full["rtml"] == 1
+    assert full["rmpm"] == 1
     assert full["fusion"] == "bidirectional"
 
 
