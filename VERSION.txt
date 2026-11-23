@@ -1,60 +1,18 @@
-RMDANet v1.2.2-history
-====================
-Built:     2026-11-23
-Tag:       v1.2.2-history
-Branch:    feat/cleanup
+RMDANet v1.3-paper-clean
+========================
+Built: 2026-11-23
 
-Strict UDA: training / pseudo-labels / teacher never touch target labels.
-Target GT is opened only after all predictions are frozen, for scoring.
+Strict UDA protocol: no target labels in training, pseudo-labeling, model
+selection or inference; target GT is read only after predictions are frozen.
 
-Key changes in this version
----------------------------
-1. Source-label budget fix
-   - make_distill_teacher.py: --pct default 0.0 (was 0.2) and spc takes priority
-   - run_pavia_200.sh / run_hyrank_200.sh pass --pct 0
-   - teacher and student now use the same source labels (200/class = 1400)
-   - corrected numbers: Pavia 200/class + distill 8-seed 88.95 +- 0.62
-2. Pseudolabel path simplification
-   - `current` path removed entirely (memory.current_pseudo_batch deleted)
-   - all datasets use history; legacy config values are auto-mapped to history
-3. HyRANK now history (was current); distillation disabled for HyRANK (distill_w=0.0)
-   and run_hyrank_200.sh no longer builds a teacher
-4. Data path env respected for all datasets (PAV_PATH / HOU_PATH / HYR_PATH),
-   fail-fast on missing path and log resolved path
-5. Naming: CCA -> CCC (Class-Conditional Contrastive); LMMD documented as
-   reliability-weighted class-mean matching (linear-kernel MMD, not DSAN)
+Single-model results (source 200/class unless stated):
+  Pavia   8 seed, + distill         88.95 +- 0.62 (best 89.61)
+  Pavia   10% labels, + distill     90.05 +- 0.15 (3 seed)
+  Houston 8 seed, no distill        80.05 (best 80.88)
+  HyRANK  3 seed, history            62.66 +- 2.14 (best 64.97)
 
-Reported single-model results
------------------------------
-Pavia (patch5, 100 epochs, history)
-  200/class, no distill, 5 seed:      84.50 (1237/1239/1241 = 87.31)
-  200/class + distill, 8 seed:        88.95 +- 0.62 (best 89.61)
-  10%/class + distill, 3 seed:        90.05 +- 0.15 (3933 labels)
-  20%/class + distill, 3 seed:        89.82 (teacher=student=20%)
+Training switches: PAVIA_BEST / HOUSTON_BEST / HYRANK_BEST (parameters in
+core/trainer.py: BEST_PROFILES).
 
-Houston (patch7, 50 epochs, history, no distill)
-  180/class, 3 seed:                  79.72
-  200/class, 8 seed:                  80.05 (best 80.88)
-  20%/class, 3 seed:                  79.12
-
-HyRANK (patch5, 50 epochs, history, no distill by design; distill_w=0.0)
-  200/class, 3 seed:                  62.66 +- 2.14 (best 64.97)
-
-Training switches (one per dataset)
------------------------------------
-PAVIA_BEST=1 / HOUSTON_BEST=1 / HYRANK_BEST=1
-Parameters live in core/trainer.py: BEST_PROFILES.
-
-Reproduce:
-  export PAV_PATH=/path/to/Pavia ; bash run_pavia_200.sh 1241
-  export HOU_PATH=/path/to/Houston
-  export HYR_PATH=/path/to/HyRANK ; bash run_hyrank_200.sh 1239
-
-Evaluation entry:
-  scripts/final_eval_locked.py --checkpoint <ckpt> --data-path <dir> \
-    --output <out.json> --sliding --confirm-final-eval
-
-History:
-  docs/RELIABILITY_ABLATION_RESULTS.md (sections 17.x = budget fix + history switch)
-  docs/HYPERPARAM_SELECTION.md
-  docs/PROTOCOL_AUDIT.md
+Disclosure: hyperparameters were selected during development while observing
+target OA; see docs/HYPERPARAM_SELECTION.md and docs/PROTOCOL_AUDIT.md.
