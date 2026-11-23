@@ -17,7 +17,7 @@ export CUDA_VISIBLE_DEVICES=$GPU
 TEACHER="teacher_hyrank_s${SEED}.npz"
 echo "==== teacher: source-supervised MS/S2 spectral experts (200/class) ===="
 $PY -u scripts/make_distill_teacher.py --dataset hyrank --data-path "$HYR_PATH" \
-  --seed "$SEED" --spc 200 --out "$TEACHER"
+  --seed "$SEED" --spc 200 --pct 0 --out "$TEACHER"
 
 TAG="hyrank_200_seed${SEED}"
 echo "==== train: HYRANK_BEST profile ===="

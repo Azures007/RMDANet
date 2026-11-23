@@ -45,10 +45,13 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--seed", type=int, default=1237)
 ap.add_argument("--dataset", default="pavia", choices=["pavia", "houston", "hyrank"])
 ap.add_argument("--data-path", required=True)
-ap.add_argument("--pct", type=float, default=0.2)
+ap.add_argument("--pct", type=float, default=0.0)
 ap.add_argument("--spc", type=int, default=0)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
+if a.spc > 0 and a.pct > 0:
+    print(f"[teacher] both spc={a.spc} and pct={a.pct} set; using spc (pct ignored)")
+    a.pct = 0.0
 
 import trainer as _tr  # noqa: E402
 _p = _tr.build_parser()
