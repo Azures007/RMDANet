@@ -6,7 +6,7 @@
 |---|---|---|
 | `PAVIA_BEST=1` | Pavia | patch 5 / center 3 / 100 epochs / 200 类 / pseudo=history / 光谱专家蒸馏 0.5 |
 | `HOUSTON_BEST=1` | Houston | patch 7 / center 5 / 50 epochs / 200 类 / pseudo=history / 不蒸馏 |
-| `HYRANK_BEST=1` | HyRANK | patch 5 / center 3 / 50 epochs / 200 类 / pseudo=current / 光谱专家蒸馏 0.5 |
+| `HYRANK_BEST=1` | HyRANK | patch 5 / center 3 / 50 epochs / 200 类 / pseudo=history / 光谱专家蒸馏 0.5 |
 
 规则：**最多只能设置一个**；不设置时完全按 `datasets/*/config.yaml` 运行。
 
