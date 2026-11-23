@@ -142,14 +142,22 @@ def main():
 
     cfg_name = getattr(a, "config", None) or "config.yaml"
     a = trainer.load_config_into_args(a, str(ROOT / "datasets" / a.dataset / cfg_name))
-    if a.dataset == "pavia":
-        _env_root = os.environ.get("PAV_PATH") or os.environ.get("PAVIA_DATA_ROOT")
-        if _env_root:
-            a.data_path = str(Path(_env_root))
-        else:
-            a.data_path = str(Path(PAVIA_DATA) / "Pavia")
+    env_roots = {
+        "pavia": os.environ.get("PAV_PATH") or os.environ.get("PAVIA_DATA_ROOT"),
+        "houston": os.environ.get("HOU_PATH") or os.environ.get("HOUSTON_DATA_ROOT"),
+        "hyrank": os.environ.get("HYR_PATH") or os.environ.get("HYRANK_DATA_ROOT"),
+    }
+    _env_root = env_roots.get(a.dataset)
+    if _env_root:
+        a.data_path = str(Path(_env_root))
     else:
         a.data_path = str(Path(a.data_root) / DATASET_DIR[a.dataset])
+    if not Path(a.data_path).exists():
+        raise FileNotFoundError(
+            f"data path for {a.dataset} not found: {a.data_path} "
+            f"(set PAV_PATH/HOU_PATH/HYR_PATH or --data-root)"
+        )
+    print(f"[data] dataset={a.dataset} path={a.data_path}")
     a.save_path = str(Path(a.out_root) / a.dataset)
     a.run_name = f"{run_name}_seed{a.seed}"
     a.skip_final_evaluation = True

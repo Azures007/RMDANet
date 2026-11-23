@@ -2699,3 +2699,12 @@ Pavia 的 1247 seed 出现训练崩塌（76.54），属异常种子，报告中�
 - `BEST_PROFILES["hyrank"]["distill_w"]` 改为 **0.0**（蒸馏在 HyRANK 上有害：62.43 vs 64.97）；
 - `run_hyrank_200.sh` 删除 teacher 生成步骤，直接训练 history 无蒸馏；
 - 因此脚本默认行为与报告结果一致（62.66 ± 2.14，best 64.97）。
+
+## 17.9 数据路径环境变量修复（2026-11-23）
+
+问题：blate_4rows.py 仅 Pavia 读取 PAV_PATH，Houston/HyRANK 仍用
+--data-root 默认值，HOU_PATH/HYR_PATH 被忽略。
+
+修复：三数据集统一读取 PAV_PATH / HOU_PATH / HYR_PATH（含 *_DATA_ROOT 回退），
+路径不存在时直接报错，并打印 [data] dataset=... path=...。
+已用错误路径/正确路径各验证一次。
