@@ -6,7 +6,7 @@ Strict UDA protocol: no target labels in training, pseudo-labeling, model
 selection or inference; target GT is read only after predictions are frozen.
 
 Single-model results (source 200/class unless stated):
-  Pavia  13 seed, + distill         88.88 +- 0.55 (best 89.61)
+  Pavia  19 seed, + distill         88.81 +- 0.60 (best 89.70)
   Pavia   10% labels, + distill     90.05 +- 0.15 (3 seed)
   Houston 8 seed, no distill        80.05 (best 80.88)
   HyRANK  3 seed, history            62.66 +- 2.14 (best 64.97)

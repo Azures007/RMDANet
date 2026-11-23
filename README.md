@@ -9,12 +9,12 @@ opened only once, after predictions are frozen, to compute OA/AA/Kappa.
 
 | Dataset | Setting | OA | AA |
 |---|---|---:|---:|
-| Pavia | patch 5, 100 epochs, spectral-expert distillation, 13 seeds | **88.88 ± 0.55** | 87.31 |
+| Pavia | patch 5, 100 epochs, spectral-expert distillation, 19 seeds | **88.81 ± 0.60** | 87.31 |
 | Pavia | patch 5, 100 epochs, 10% source labels + distillation, 3 seeds | **90.05 ± 0.15** | 87.96 |
 | Houston | patch 7, 50 epochs, no distillation, 8 seeds | **80.05** | — |
 | HyRANK | patch 5, 50 epochs, history, no distillation, 3 seeds | **62.66 ± 2.14** | 64.19 |
 
-Reported best single seeds: Pavia 89.61 (seed 1241, seeds 1237-1261), Houston 80.88 (seed 1249),
+Reported best single seeds: Pavia 89.70 (seed 1269, seeds 1237-1273), Houston 80.88 (seed 1249),
 HyRANK 64.97 (seed 1239).  All numbers are single-model; no test-time ensemble.
 
 ## Install
