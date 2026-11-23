@@ -2520,3 +2520,18 @@ Pavia / Houston 的前三行不使用蒸馏，Full 使用蒸馏；HyRANK 见下�
 原因：HyRANK 源/目标同传感器、域差异小，**source-only 已经很强**；RFTM 与蒸馏
 在该数据集上均为负收益（DRSE+RFTM 65.29 为最高）。因此无法构造与 Pavia/Houston
 相同的单调表；论文中应把 HyRANK 单列说明"模块在该数据集无效/有害"。
+
+## 16.1 HyRANK 单调性补充（seed1239，2026-11-23）
+
+在 16.0 的尝试 B 基础上补两行：
+
+| 配置 | 说明 | OA | AA |
+|---|---|---|---:|---:|
+| Baseline | 对齐开、无蒸馏 | 62.06 | 65.60 |
+| +DRSE+RFTM | 对齐开、无蒸馏 | **65.29** | 65.64 |
+| Full（rtml=1, proto=0） | 因 HyRANK config 的 pseudo=current，RTML 空转 | 65.29 | 65.64 |
+| Full（rtml=1, history=1） | 强开 history | 64.97 | 65.81 |
+| Full（+蒸馏，14.0 口径） | history+proto+蒸馏 | 62.43 | 60.91 |
+
+结论：HyRANK 的最高值为 **65.29（DRSE+RFTM，无蒸馏）**；
+再叠加 history（64.97）或蒸馏（62.43）都会下降，**无法构造严格递增表**。
