@@ -117,6 +117,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--probe_strength", type=float, default=0.025)
     parser.add_argument("--source_train_ratio", type=float, default=0.95)
     parser.add_argument("--source_samples_per_class", type=int, default=0)
+    parser.add_argument("--source_pct", type=float, default=0.0,
+                        help="per-class source fraction (0 = use samples_per_class)")
     parser.add_argument("--target_train_max_samples", type=int, default=100000)
     parser.add_argument("--target_sampling_grid", type=int, default=30)
     parser.add_argument("--target_sampling_stratified_fraction", type=float, default=0.82)
@@ -883,6 +885,7 @@ def build_loaders(args: argparse.Namespace, device: torch.device) -> dict[str, A
             seed=args.seed + 11,
             samples_per_class=int(getattr(args, "source_samples_per_class", 0)),
             train_fraction=float(args.source_budget_train_fraction),
+            per_class_fraction=float(getattr(args, "source_pct", 0.0) or 0.0),
         )
         eligible = int((source_train_gt > 0).sum() + (source_validation_gt > 0).sum())
         print(f"[v7.1 source-budget] accessible GT={eligible} "
