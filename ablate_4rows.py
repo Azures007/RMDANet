@@ -76,8 +76,8 @@ def apply_ablate(args):
 
     if row["rtml"]:
         if row.get("history") is not None:
-            _pseudo = "history" if int(row["history"]) else "current"
-        elif _cfg_pseudo in {"history", "current", "off"}:
+            _pseudo = "history"
+        elif _cfg_pseudo in {"history", "off"}:
             _pseudo = _cfg_pseudo
         else:
             _pseudo = "history"
@@ -93,11 +93,11 @@ def apply_ablate(args):
             args.use_prototype_veto = bool(row["proto"])
             args.reliability_weighted_prototype_update = bool(row["proto"])
         if row.get("history") is not None and not int(row["history"]):
-            args.pseudo_mode = "current"
-            args.use_probability_history = False
+            args.pseudo_mode = "history"
+            args.use_probability_history = True
     else:
-        args.pseudo_mode = "current"
-        args.use_probability_history = False
+        args.pseudo_mode = "history"
+        args.use_probability_history = True
         args.use_prototype_veto = False
         args.use_target_prototypes = False
         args.reliability_weighted_prototype_update = False

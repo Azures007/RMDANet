@@ -2662,3 +2662,13 @@ Pavia 的 1247 seed 出现训练崩塌（76.54），属异常种子，报告中�
 
 对比 current（同配置、无蒸馏）：62.83 ± 2.24；
 **history 与 current 在 HyRANK 上基本持平（−0.17，噪声内）**。
+
+## 17.6 删除 current 伪标签路径（2026-11-23）
+
+- `core/memory.py`：删除 `current_pseudo_batch()`；
+- `core/trainer.py`：run_epoch 统一走 `memory.update()`（history 路径）；
+- `ablate_4rows.py`：`--abl-history 0` / `rtml=0` 均改为 history，不再强制 current；
+- 若 config 仍写 `pseudo_mode: current`，启动时自动映射为 history 并打印提示。
+
+注意：本文档中 2026-11-22 之前关于 `current` 路径的结论（如"HyRANK current 更优"）
+属于**删除前的历史记录**，不再适用；HyRANK 现统一 history。

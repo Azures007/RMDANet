@@ -306,51 +306,6 @@ class ReliabilityPrototypeMemory:
             stable_mask=false,
         )
 
-    @torch.no_grad()
-    def current_pseudo_batch(
-        self,
-        sample_ids: torch.Tensor,
-        teacher_probabilities: torch.Tensor,
-        student_probabilities: torch.Tensor,
-        strong_probabilities: torch.Tensor | None = None,
-    ) -> ReliabilityBatch:
-        """Mean-teacher pseudo labels without cross-epoch memory or prototypes."""
-        teacher_probabilities = teacher_probabilities.detach().float().clamp_min(1e-8)
-        student_probabilities = student_probabilities.detach().float().clamp_min(1e-8)
-        self._update_target_prior(teacher_probabilities)
-        aligned = self.distribution_align(teacher_probabilities)
-        top = torch.topk(aligned, k=min(2, self.num_classes), dim=1)
-        labels = top.indices[:, 0]
-        confidence = top.values[:, 0]
-        margin = top.values[:, 0] - top.values[:, 1] if self.num_classes > 1 else torch.ones_like(confidence)
-        agreement = labels.eq(student_probabilities.argmax(dim=1))
-        if strong_probabilities is not None:
-            agreement = agreement & labels.eq(strong_probabilities.detach().argmax(dim=1))
-        thresholds = self.class_thresholds()[labels]
-        confidence_score = torch.sigmoid((confidence - thresholds) / 0.035)
-        margin_score = torch.sigmoid((margin - self.pseudo_margin) / 0.030)
-        view_score = 0.10 + 0.90 * agreement.float()
-        reliability = (confidence_score * margin_score * view_score + 1e-12).pow(1.0 / 3.0)
-        stable = (
-            (confidence >= thresholds)
-            & (margin >= self.pseudo_margin)
-            & agreement
-        )
-        stable = self._class_balanced_top_mask(labels, reliability, stable)
-        stable = stable & self.clean_mask[sample_ids]
-        stable = self._collapse_guard_mask(labels, reliability, stable)
-        # Plan 2: apply the weak-class quota rescue in the current (mean-teacher) path too.
-        if self.pseudo_min_per_class > 0:
-            stable = self._min_class_quota_mask(
-                labels, reliability, confidence, margin, thresholds, stable, sample_ids)
-        return ReliabilityBatch(
-            labels=labels,
-            confidence=confidence,
-            margin=margin,
-            reliability=reliability,
-            stable_mask=stable,
-        )
-
     def class_thresholds(self) -> torch.Tensor:
         prior = self.target_prior.clamp_min(1e-6)
         prior = prior / prior.sum().clamp_min(1e-8)

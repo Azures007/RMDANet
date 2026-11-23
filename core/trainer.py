@@ -302,7 +302,7 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     # Complete-model defaults. Profiles below only change the studied mechanism.
     args.use_prat = True
     args.prat_mode = "full"
-    args.pseudo_mode = "history"  # off | current | history
+    args.pseudo_mode = "history"  # off | history
     args.use_probability_history = True
     args.use_prototype_veto = False
     args.use_target_prototypes = True
@@ -325,7 +325,7 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
         args.use_prototype_veto = False
         args.use_target_prototypes = False
     elif profile == "main_ema_st":
-        args.pseudo_mode = "current"
+        args.pseudo_mode = "history"
         args.use_prototype_veto = False
         args.use_target_prototypes = False
     elif profile == "main_reliability":
@@ -1290,21 +1290,13 @@ def run_epoch(
                 assert teacher_target is not None and teacher_probability is not None
                 target_probability = F.softmax(target_output.logits.detach().float(), dim=1)
                 strong_probability = F.softmax(strong_target_output.logits.detach().float(), dim=1)
-                if args.pseudo_mode == "current":
-                    reliability_batch = memory.current_pseudo_batch(
-                        target_ids,
-                        teacher_probability,
-                        target_probability,
-                        strong_probability,
-                    )
-                else:
-                    reliability_batch = memory.update(
-                        target_ids,
-                        teacher_probability,
-                        target_probability,
-                        teacher_target.features,
-                        strong_probability,
-                    )
+                reliability_batch = memory.update(
+                    target_ids,
+                    teacher_probability,
+                    target_probability,
+                    teacher_target.features,
+                    strong_probability,
+                )
                 # This attenuates (does not hard-reject) pseudo-supervision when
                 # the prediction is brittle under a smooth spectral response change.
                 if args.independent_target_reweight:
@@ -1591,6 +1583,10 @@ def apply_best_profile(args: argparse.Namespace) -> argparse.Namespace:
     numbers (patch, center, epochs, source budget, pseudo mode, distillation)
     live in BEST_PROFILES instead of individual environment variables.
     """
+    if str(getattr(args, "pseudo_mode", "")) == "current":
+        args.pseudo_mode = "history"
+        args.use_probability_history = True
+        print("[best] pseudo_mode 'current' is removed; using history")
     chosen = [key for key in ("PAVIA_BEST", "HOUSTON_BEST", "HYRANK_BEST")
               if os.environ.get(key, "").strip() == "1"]
     if len(chosen) > 1:
