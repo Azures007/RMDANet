@@ -1,10 +1,9 @@
 #!/bin/bash
-# Reproduce the current best HyRANK result:
-#   200/class + HYRANK_BEST profile (patch5/center3, current pseudo labels,
-#   50 epochs, spectral-expert distillation).
+# Reproduce the HyRANK result: history pseudo labels, no distillation.
+#   200/class + HYRANK_BEST profile (patch5/center3, history, 50 epochs)
 # Usage:
 #   export HYR_PATH=/path/to/HyRANK
-#   bash run_hyrank_200.sh 1239        # -> OA 62.32 (AA 61.06)
+#   bash run_hyrank_200.sh 1239
 set -e
 SEED=${1:?usage: bash run_hyrank_200.sh <seed> [gpu]}
 GPU=${2:-0}
@@ -14,13 +13,8 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 export CUDA_VISIBLE_DEVICES=$GPU
 
-TEACHER="teacher_hyrank_s${SEED}.npz"
-echo "==== teacher: source-supervised MS/S2 spectral experts (200/class) ===="
-$PY -u scripts/make_distill_teacher.py --dataset hyrank --data-path "$HYR_PATH" \
-  --seed "$SEED" --spc 200 --pct 0 --out "$TEACHER"
-
 TAG="hyrank_200_seed${SEED}"
-echo "==== train: HYRANK_BEST profile ===="
+echo "==== train: HYRANK_BEST profile (history, no distillation) ===="
 HYRANK_BEST=1 \
 $PY -u ablate_4rows.py --dataset hyrank --seed "$SEED" --gpu 0 --num_workers 2 \
   --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rtml 1 --tag "$TAG"

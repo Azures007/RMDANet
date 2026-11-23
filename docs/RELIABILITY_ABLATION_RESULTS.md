@@ -2688,3 +2688,14 @@ Pavia 的 1247 seed 出现训练崩塌（76.54），属异常种子，报告中�
 |---|---:|
 | 8-seed | **88.95 ± 0.62** |
 | 范围 | 88.10 ~ 89.61 |
+
+## 17.8 HyRANK 蒸馏配置对齐（2026-11-23）
+
+问题：`run_hyrank_200.sh` 会先生成 teacher，而 `BEST_PROFILES["hyrank"]`
+的 `distill_w=0.5` 在 teacher 存在时自动启用，导致"脚本默认带蒸馏"与
+"报告 62.66 为无蒸馏"不一致。
+
+修复：
+- `BEST_PROFILES["hyrank"]["distill_w"]` 改为 **0.0**（蒸馏在 HyRANK 上有害：62.43 vs 64.97）；
+- `run_hyrank_200.sh` 删除 teacher 生成步骤，直接训练 history 无蒸馏；
+- 因此脚本默认行为与报告结果一致（62.66 ± 2.14，best 64.97）。

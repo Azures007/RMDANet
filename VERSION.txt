@@ -1,7 +1,7 @@
-RMDANet v1.2-history
+RMDANet v1.2.1-history
 ====================
 Built:     2026-11-23
-Tag:       v1.2-history
+Tag:       v1.2.1-history
 Branch:    feat/cleanup
 
 Strict UDA: training / pseudo-labels / teacher never touch target labels.
@@ -17,7 +17,8 @@ Key changes in this version
 2. Pseudolabel path simplification
    - `current` path removed entirely (memory.current_pseudo_batch deleted)
    - all datasets use history; legacy config values are auto-mapped to history
-3. HyRANK now history (was current)
+3. HyRANK now history (was current); distillation disabled for HyRANK (distill_w=0.0)
+   and run_hyrank_200.sh no longer builds a teacher
 
 Reported single-model results
 -----------------------------
@@ -31,7 +32,7 @@ Houston (patch7, 50 epochs, history, no distill)
   200/class, 8 seed:                  80.05 (best 80.88)
   20%/class, 3 seed:                  79.12
 
-HyRANK (patch5, 50 epochs, history, no distill)
+HyRANK (patch5, 50 epochs, history, no distill by design; distill_w=0.0)
   200/class, 3 seed:                  62.66 +- 2.14 (best 64.97)
 
 Training switches (one per dataset)
