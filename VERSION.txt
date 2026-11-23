@@ -1,34 +1,54 @@
-RMDANet v1.0-clean
-==================
-Built:     2026-11-22
-Commit:    f748c6a
-Tag:       clean-90.63
+RMDANet v1.2-history
+====================
+Built:     2026-11-23
+Tag:       v1.2-history
 Branch:    feat/cleanup
 
 Strict UDA: training / pseudo-labels / teacher never touch target labels.
 Target GT is opened only after all predictions are frozen, for scoring.
 
-Reported single-model results (source 200/class):
-  Pavia    seed1241  OA 90.63  AA 89.91   (verified after cleanup)
-  Houston  seed1249  OA 80.88  AA 79.51
-  HyRANK   seed1239  OA 62.32  AA 61.06
+Key changes in this version
+---------------------------
+1. Source-label budget fix
+   - make_distill_teacher.py: --pct default 0.0 (was 0.2) and spc takes priority
+   - run_pavia_200.sh / run_hyrank_200.sh pass --pct 0
+   - teacher and student now use the same source labels (200/class = 1400)
+   - corrected numbers: Pavia 200/class + distill 8-seed 88.95 +- 0.62
+2. Pseudolabel path simplification
+   - `current` path removed entirely (memory.current_pseudo_batch deleted)
+   - all datasets use history; legacy config values are auto-mapped to history
+3. HyRANK now history (was current)
 
-Training switches (exactly three, one per dataset):
-  PAVIA_BEST=1 / HOUSTON_BEST=1 / HYRANK_BEST=1
-Their full parameter sets live in core/trainer.py: BEST_PROFILES;
-see docs/ENV_FLAGS.md for the mapping of the former individual switches.
+Reported single-model results
+-----------------------------
+Pavia (patch5, 100 epochs, history)
+  200/class, no distill, 5 seed:      84.50 (1237/1239/1241 = 87.31)
+  200/class + distill, 8 seed:        88.95 +- 0.62 (best 89.61)
+  20%/class + distill, 3 seed:        89.82 (teacher=student=20%)
+
+Houston (patch7, 50 epochs, history, no distill)
+  180/class, 3 seed:                  79.72
+  200/class, 8 seed:                  80.05 (best 80.88)
+  20%/class, 3 seed:                  79.12
+
+HyRANK (patch5, 50 epochs, history, no distill)
+  200/class, 3 seed:                  62.66 +- 2.14 (best 64.97)
+
+Training switches (one per dataset)
+-----------------------------------
+PAVIA_BEST=1 / HOUSTON_BEST=1 / HYRANK_BEST=1
+Parameters live in core/trainer.py: BEST_PROFILES.
 
 Reproduce:
   export PAV_PATH=/path/to/Pavia ; bash run_pavia_200.sh 1241
-  export HOU_PATH=/path/to/Houston ; bash run_houston_200.sh 1249
+  export HOU_PATH=/path/to/Houston
   export HYR_PATH=/path/to/HyRANK ; bash run_hyrank_200.sh 1239
 
 Evaluation entry:
   scripts/final_eval_locked.py --checkpoint <ckpt> --data-path <dir> \
     --output <out.json> --sliding --confirm-final-eval
 
-Teacher (distillation) is trained from source labels only and discarded at
-inference; reported numbers use the single RMDANet network.
-
-Historical hyperparameter disclosure: docs/HYPERPARAM_SELECTION.md
-Result records: docs/RELIABILITY_ABLATION_RESULTS.md
+History:
+  docs/RELIABILITY_ABLATION_RESULTS.md (sections 17.x = budget fix + history switch)
+  docs/HYPERPARAM_SELECTION.md
+  docs/PROTOCOL_AUDIT.md
