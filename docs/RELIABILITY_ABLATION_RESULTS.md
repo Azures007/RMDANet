@@ -2535,3 +2535,16 @@ Pavia / Houston 的前三行不使用蒸馏，Full 使用蒸馏；HyRANK 见下�
 
 结论：HyRANK 的最高值为 **65.29（DRSE+RFTM，无蒸馏）**；
 再叠加 history（64.97）或蒸馏（62.43）都会下降，**无法构造严格递增表**。
+
+## 16.2 HyRANK：history + 蒸馏（seed1239，2026-11-23）
+
+配置：DRSE+RFTM+RTML(history=1, proto=0)，蒸馏开启，对齐默认，200/类、patch5、50 轮。
+
+| 配置 | OA | AA |
+|---|---:|---:|
+| +DRSE+RFTM（无蒸馏，最佳） | 65.29 | 65.64 |
+| history（无蒸馏） | 64.97 | 65.81 |
+| **history + 蒸馏** | **62.43** | 60.91 |
+
+与 14.0 Full（history+proto+蒸馏）= 62.43 完全一致：**蒸馏在 HyRANK 上固定拉低约 2.5~2.9**，
+且 proto 开关不改变结果（history 下被蒸馏支配）。
