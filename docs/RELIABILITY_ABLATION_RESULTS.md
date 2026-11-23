@@ -2638,3 +2638,13 @@ Pavia 的 1247 seed 出现训练崩塌（76.54），属异常种子，报告中�
 
 说明：HyRANK 种子方差很大（±2.24），单 seed 65.29 不能代表均值；
 200/类无蒸馏的稳定水平约 **62.8**。
+
+## 17.4 HyRANK 伪标签路径切换为 history（2026-11-23）
+
+- `datasets/hyrank/config.yaml`：`pseudo_mode` current → **history**
+- `core/trainer.py` 的 `BEST_PROFILES["hyrank"]`：`pseudo_mode=history`、
+  `use_probability_history=True`
+- README / ENV_FLAGS 同步更新
+
+注意：此前的 HyRANK 结果（200/类 62.83、20%/类 59.04 等）均基于 **current** 路径，
+切换 history 后需要重跑才能作为该配置的结果。
