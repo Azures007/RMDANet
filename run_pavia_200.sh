@@ -4,7 +4,7 @@
 #   distillation, pseudo_mode=history).  Single model: inference uses RMPDA-Net only.
 # Usage:
 #   export PAV_PATH=/path/to/Pavia
-#   bash run_pavia_200.sh 1241        # -> OA 89.61 (AA 89.18); 8-seed mean 88.95 +- 0.62
+#   bash run_pavia_200.sh 1241        # -> OA 89.61 (AA 89.18); 19-seed mean 88.81 +- 0.60
 set -e
 SEED=${1:?usage: bash run_pavia_200.sh <seed> [gpu]}
 GPU=${2:-0}

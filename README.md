@@ -1,21 +1,29 @@
 # RMPDA-Net
 
 Reliability-Guided Multi-Prototype Domain Adaptation Network for hyperspectral
-image classification.  Source labels are used for training; target labels are
-never used in training, pseudo-labeling, model selection, or inference — they
-are opened only once, after predictions are frozen, to compute OA/AA/Kappa.
+image classification.  Target labels are never used in training, pseudo-labeling
+or inference: all predictions are made first, and target GT is opened only
+afterwards to compute OA/AA/Kappa.  Hyperparameters were selected during
+development while observing target OA — this test-set selection bias is
+disclosed in `docs/HYPERPARAM_SELECTION.md`.
 
-## Results (single model, source 200 labels per class)
+## Main results (single model, 200 source labels per class)
 
 | Dataset | Setting | OA | AA |
 |---|---|---:|---:|
 | Pavia | patch 5, 100 epochs, spectral-expert distillation, 19 seeds | **88.81 ± 0.60** | 87.31 |
-| Pavia | patch 5, 100 epochs, 10% source labels + distillation, 3 seeds | **90.05 ± 0.15** | 87.96 |
 | Houston | patch 7, 50 epochs, no distillation, 8 seeds | **80.05** | — |
 | HyRANK | patch 5, 50 epochs, history, no distillation, 3 seeds | **62.66 ± 2.14** | 64.19 |
 
 Reported best single seeds: Pavia 89.70 (seed 1269, seeds 1237-1273), Houston 80.88 (seed 1249),
 HyRANK 64.97 (seed 1239).  All numbers are single-model; no test-time ensemble.
+
+### Budget variants (different source-label budget, not directly comparable)
+
+| Dataset | Setting | OA | AA |
+|---|---|---:|---:|
+| Pavia | patch 5, 100 epochs, 10% source labels + distillation, 3 seeds | **90.05 ± 0.15** | 87.96 |
+| Pavia | patch 5, 100 epochs, 20% source labels + distillation, 3 seeds | 89.82 | — |
 
 ## Modules
 
@@ -56,7 +64,7 @@ weights and the pseudo-label path.
 
 ```bash
 export PAV_PATH=/path/to/Pavia
-bash run_pavia_200.sh 1241          # -> OA 89.61 (8-seed mean 88.95)
+bash run_pavia_200.sh 1241          # -> OA 89.61 (19-seed mean 88.81)
 
 export HOU_PATH=/path/to/Houston
 bash run_houston_200.sh 1249        # -> OA 80.88

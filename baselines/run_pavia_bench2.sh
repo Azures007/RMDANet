@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pavia baseline comparison, second batch: MTLDA / CACL / UIPCL / PCDM / VCMoE.
-# Same protocol as the first batch, median (amplitude-preserving) normalization
-# so that the baseline numbers are comparable to their published settings.
+# Same protocol as the first batch (200/class, patch 5, L2 normalization,
+# adaptive-smoothing evaluation) so the numbers are directly comparable.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,16 +11,19 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
+DATA=${PAV_PATH:?please export PAV_PATH to the Pavia dataset directory}
+PY=${PY:-python}
 SEED=${1:-1237}
-OUT=results_benchmark_median
+OUT=results_benchmark
+mkdir -p "$OUT/logs"
 
 for M in mtlda cacl uipcl pcdm vcmoe; do
   echo "===== $M ====="
-  python -u "baselines/${M}.py" \
+  "$PY" -u "baselines/${M}.py" \
     --dataset pavia --seed "$SEED" \
     --epochs 50 --steps-per-epoch 40 --batch-size 128 \
-    --source-per-class 200 --patch-size 5 --lr 1e-3 --normalize-mode median --out-root "$OUT" \
-    2>&1 | tee "/root/autodl-tmp/bench_${M}_median_seed${SEED}.log"
+    --source-per-class 200 --lr 1e-3 --out-root "$OUT" \
+    2>&1 | tee "$OUT/logs/${M}_seed${SEED}.log"
 done
 
-python -u baselines/aggregate.py --dataset pavia --seed "$SEED" --out-root "$OUT"
+"$PY" -u baselines/aggregate.py --dataset pavia --seed "$SEED" --out-root "$OUT"

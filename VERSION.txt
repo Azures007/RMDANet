@@ -2,8 +2,9 @@ RMPDA-Net v1.3-paper-clean
 ========================
 Built: 2026-11-23
 
-Strict UDA protocol: no target labels in training, pseudo-labeling, model
-selection or inference; target GT is read only after predictions are frozen.
+Protocol: target labels are never used in training, pseudo-labeling or
+inference; target GT is read only after predictions are frozen.  Hyperparameter
+selection did observe target OA during development (see HYPERPARAM_SELECTION).
 
 Single-model results (source 200/class unless stated):
   Pavia  19 seed, + distill         88.81 +- 0.60 (best 89.70)

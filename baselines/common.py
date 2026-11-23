@@ -38,10 +38,12 @@ import data as hsidata  # noqa: E402
 import trainer as base_trainer  # noqa: E402
 
 DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK"}
-PAVIA_DATA = os.environ.get(
-    "PAVIA_DATA_ROOT",
-    "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets",
-)
+DATASETS_ROOT = os.environ.get("DATASETS_ROOT", "./Datasets")
+ENV_DIR = {
+    "pavia": os.environ.get("PAV_PATH"),
+    "houston": os.environ.get("HOU_PATH"),
+    "hyrank": os.environ.get("HYR_PATH"),
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -96,10 +98,8 @@ def protocol_args(dataset: str, data_path: str | None = None) -> argparse.Namesp
     a.num_workers = 0
     a.skip_final_evaluation = True
     if data_path is None:
-        if dataset == "pavia":
-            a.data_path = str(Path(PAVIA_DATA) / "Pavia")
-        else:
-            a.data_path = str(Path("/root/autodl-tmp/Datasets") / DATASET_DIR[dataset])
+        env = ENV_DIR.get(dataset)
+        a.data_path = str(env) if env else str(Path(DATASETS_ROOT) / DATASET_DIR[dataset])
     else:
         a.data_path = data_path
     return a
@@ -150,11 +150,41 @@ def build_arrays(args: argparse.Namespace, seed: int, source_per_class: int, tar
 
 @torch.no_grad()
 def evaluate(model: nn.Module, args: argparse.Namespace, target_image: np.ndarray) -> dict:
-    loader = base_trainer.build_target_evaluation_loader(args, target_image)
+    """Same protocol as the main model: predict every image-valid pixel, apply the
+    configured adaptive Gaussian smoothing, and only then read target GT to score."""
+    from scipy.ndimage import gaussian_filter
+
     device = next(model.parameters()).device
-    return base_trainer.evaluate_target(model, loader, device,
-                                        num_classes=args.num_classes,
-                                        use_tta=bool(getattr(args, "final_tta", False)))
+    gt = hsidata.load_target_ground_truth_only(args.data_path, args.target_name, args.num_classes)
+    valid = np.linalg.norm(target_image, axis=-1) > 0
+    coords = hsidata.coordinates_from_mask(valid)
+    labels = hsidata.labels_at_coordinates(gt, coords) - 1
+
+    dataset = hsidata.PatchDataset(target_image, coords, patch_size=int(args.patch_size),
+                                   labels=None, augment=False)
+    loader = torch.utils.data.DataLoader(
+        dataset, batch_size=int(getattr(args, "eval_batch_size", 512)),
+        shuffle=False, num_workers=0)
+    probabilities = []
+    for batch in loader:
+        x = batch[0] if isinstance(batch, (list, tuple)) else batch
+        x = x.to(device, non_blocking=True)
+        probabilities.append(base_trainer.predict_probabilities(model, x, use_tta=False).cpu().numpy())
+    probability = np.concatenate(probabilities, axis=0)
+
+    height, width = gt.shape
+    prob_map = np.zeros((height, width, int(args.num_classes)), dtype=np.float32)
+    prob_map[coords[:, 0], coords[:, 1]] = probability
+    gsd = float(getattr(args, "gsd_m", 1.0) or 1.0)
+    extent = gsd * float(args.patch_size)
+    sigma = float(np.clip(round((60.0 - extent) / 20.0), 0, 3))
+    if sigma > 0:
+        prob_map = gaussian_filter(prob_map, sigma=(sigma, sigma, 0))
+    prediction = prob_map.argmax(axis=-1)[coords[:, 0], coords[:, 1]]
+
+    keep = labels >= 0
+    matrix = base_trainer.confusion_matrix_numpy(labels[keep], prediction[keep], int(args.num_classes))
+    return base_trainer.classification_metrics(matrix)
 
 
 # --------------------------------------------------------------------------- #
