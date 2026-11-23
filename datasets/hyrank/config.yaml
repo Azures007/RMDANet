@@ -1,14 +1,12 @@
 # HyRANK: Dioni -> Loukia
-# Literature-aligned protocol (v3.0): 180 labeled source samples per class,
-# no source validation split, 50 epochs x 40 steps, final epoch reported.
-# AdamW/cosine, batch size and extra modules are intentionally kept from v7.1.
+# Official setting: PRAT + DRSE + RMPM, patch 5, 200 source labels per class,
+# 50 epochs, history pseudo labels, no distillation.
 dataset:
   source_name: Dioni
   target_name: Loukia
   num_classes: 12
 
 training:
-  # HyRANK (Hyperion, 30 m) uses 5x5: 7x7 (~210 m) was too large and cost -2.53 OA
   patch_size: 5
   batch_size: 128
   eval_batch_size: 512
@@ -17,10 +15,9 @@ training:
   lr: 0.001
   weight_decay: 0.0004
   grad_clip: 5.0
-  # literature-aligned source budget: 180 labeled samples per class, all for training
-  source_samples_per_class: 180
+  source_samples_per_class: 200
   source_budget_train_fraction: 1.0
-  # kept for the ratio-based fallback path (ignored when samples_per_class > 0)
+  # fallback only when source_samples_per_class == 0
   source_train_ratio: 0.38
   steps_per_epoch: 40
   source_sampler_power: 1.0
@@ -32,8 +29,6 @@ training:
   amp: true
 
 uda:
-  # RCGP: residual center-guided pooling, sub-module of DRSE (baked into core/model.py)
-  # keep the centre window local for 5x5 patches (verified seed1237-1241)
   pool_center_size: 3
   pool_temperature: 0.30
   pool_gate_init: "0.6,0.3,0.1"
@@ -41,25 +36,18 @@ uda:
   pool_alpha_logit: -3.5
 
   ablation_id: full
-  # HyRANK uses the CURRENT pseudo-label path (beat history by +1.53 in the ablation).
-  # Fusion keeps the v8.3 defaults: delta=-0.2, w_max=0.90, tau_a=0.20
-  # (the older 'conservative' bounds delta=-1.0/w_max=0.40 cost -3.9 OA with current code).
   pseudo_mode: history
   align_maturity_gate: false
   independent_target_reweight: false
-  # no source validation -> report the final epoch (literature-aligned)
   select_final_epoch: true
-  # schedule scaled to 50 epochs (proportional to the 60-epoch v2.2b schedule)
   pseudo_start_epoch: 17
   pseudo_warm_epochs: 10
   rwcmm_start_epoch: 25
   rwcmm_warm_epochs: 8
-  # pseudo-label gates
   pseudo_confidence: 0.90
   reliability_threshold: 0.35
   pseudo_margin: 0.10
   pseudo_min_per_class: 0
-  # module set: CCA + CORAL + RW-CMM + prototype alignment
   lambda_ccc: 0.5
   ccc_start_epoch: 0
   ccc_temperature: 0.10
@@ -69,19 +57,15 @@ uda:
   strict_class_balance_strength: 0.0
   use_early_target_adaptation: true
   memory_update_start_epoch: 1
-  # dataset-specific PRAT strength
   prat_style_max: 0.6
   prat_warm_epochs: 23
-  # multi-prototype quotas
   rmpm_class_cap: 24
   rmpm_min_age: 2
   rmpm_min_streak: 2
-  # strict UDA guards
   target_gt_mix_ratio: 0.0
   use_gt_target_mask: false
-  # P6 disabled for HyRANK
 
-# inference-time defaults used by scripts/final_eval_locked.py
+  # inference-time defaults used by scripts/final_eval_locked.py
   eval_temperature: 1.0
   eval_sliding_radius: 0
   eval_spatial_smooth: 0.0
