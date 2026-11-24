@@ -84,6 +84,21 @@ Houston and HyRANK do not use distillation.
 Source budget variants: `--source_pct 0.1` / `--source_pct 0.2` (per-class
 fraction, overrides the fixed 200/class budget).
 
+## Pseudo-label selection (what the code actually does)
+
+A target sample becomes a pseudo-label only if all of the following hold in the
+current epoch: its softmax confidence passes the per-class threshold derived
+from the running target prior, its top-1/top-2 margin passes the selection
+margin, and the EMA teacher, student and strongly augmented view agree.  A
+class-balanced quota then caps each class and the optional collapse guard can
+veto a batch.
+
+`rmpm_min_age` / `rmpm_min_streak` do **not** gate the main selection: they are
+used only by the maturity statistic and the collapse guard.  `pseudo_margin`
+likewise enters only the collapse guard (at 0.5x its value).  Since
+`align_maturity_gate` is false in all released configs, the maturity statistic
+does not gate pseudo-labeling either.
+
 ## Protocol and disclosures
 
 - Training, pseudo labels, prototype updates and the teacher never touch

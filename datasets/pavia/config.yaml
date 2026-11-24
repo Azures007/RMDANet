@@ -46,7 +46,7 @@ uda:
   rwcmm_warm_epochs: 8
   pseudo_confidence: 0.95
   reliability_threshold: 0.45
-  pseudo_margin: 0.10
+  pseudo_margin: 0.10  # top-1/top-2 margin gate; also 0.5x in collapse guard
   pseudo_min_per_class: 0
   lambda_ccc: 0.5
   ccc_start_epoch: 0
@@ -60,8 +60,8 @@ uda:
   prat_style_max: 0.2
   prat_warm_epochs: 23
   rmpm_class_cap: 24
-  rmpm_min_age: 2
-  rmpm_min_streak: 2
+  rmpm_min_age: 2  # maturity statistic / collapse guard only (not main selection)
+  rmpm_min_streak: 2  # maturity statistic / collapse guard only (not main selection)
   target_gt_mix_ratio: 0.0
   use_gt_target_mask: false
 
