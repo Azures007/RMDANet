@@ -23,7 +23,7 @@ $PY -u ablate_4rows.py --dataset houston --seed "$SEED" --gpu 0 --num_workers 2 
   --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 --tag "$TAG"
 
 echo "==== single-model evaluation (full image, adaptive smooth) ===="
-env SLIDING_RADIUS=0 EVAL_TEMPERATURE=1.0 GUIDED_FILTER=0 MARGIN_MATCH=0 PAIR_BIAS=0 \
-  TENT=0 P2_ALPHA=0 MAJORITY_K=0 ADAPTIVE_SMOOTH=1 \
+env SLIDING_RADIUS=0 EVAL_TEMPERATURE=1.0 GUIDED_FILTER=0 \
+  P2_ALPHA=0 MAJORITY_K=0 ADAPTIVE_SMOOTH=1 \
   $PY -u scripts/final_eval_locked.py --checkpoint "$BASE/selected_model.pt" \
   --data-path "$HOU_PATH" --output "$BASE/adapt.json" --sliding --confirm-final-eval

@@ -106,9 +106,8 @@ does not gate pseudo-labeling either.
 - Adaptive Gaussian smoothing uses `extent = gsd_m * patch` and
   `sigma = clip(round((60 - extent) / 20), 0, 3)`; the constants were fixed
   while observing target OA.
-- `cleanlab` is optional (`CLEANLAB=auto` by default): if installed it filters
-  noisy pseudo-labels, otherwise it is skipped.  Pin the same version when
-  reproducing.
+- `cleanlab` (pinned in `requirements.txt`) filters noisy pseudo-labels;
+  set `CLEANLAB=0` to disable it (numbers may change slightly).
 - `baselines/` are compact re-implementations of the compared methods, not the
   authors' official code.
 - CCC = Class-Conditional Contrastive alignment (not canonical correlation);

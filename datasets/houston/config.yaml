@@ -68,9 +68,6 @@ uda:
   eval_temperature: 1.0
   eval_sliding_radius: 0
   eval_spatial_smooth: 0.0
-  eval_tent: false
-  eval_margin_match: false
   eval_guided_filter: false
-  eval_pair_bias: false
   eval_majority_k: 0
 gsd_m: 2.5

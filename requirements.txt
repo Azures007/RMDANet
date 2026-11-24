@@ -10,4 +10,5 @@ scikit-learn>=1.2     # tested: 1.8.0
 scikit-image>=0.20    # tested: 0.24.0
 PyYAML>=6.0
 h5py>=3.8            # MATLAB v7.3 .mat files
+cleanlab==1.0.1      # pseudo-label clean mask
 tqdm>=4.60
