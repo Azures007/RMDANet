@@ -5,7 +5,7 @@ image classification.  Target labels are never used in training, pseudo-labeling
 or inference: all predictions are made first, and target GT is opened only
 afterwards to compute OA/AA/Kappa.  Hyperparameters were selected during
 development while observing target OA — this test-set selection bias is
-disclosed in `docs/HYPERPARAM_SELECTION.md`.
+disclosed in the Protocol section below.
 
 ## Main results (single model, 200 source labels per class)
 
@@ -29,7 +29,7 @@ disclosed in `docs/HYPERPARAM_SELECTION.md`.
 
 Losses: CCC (Class-Conditional Contrastive), RW-CMM (reliability-weighted
 class-mean matching), source metric, CORAL, style pair, scale MI, teacher soft,
-pseudo CE — see `docs/TERMINOLOGY.md`.
+pseudo CE.
 
 ## Install
 
