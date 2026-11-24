@@ -4,14 +4,13 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import torch
+import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "core"))
 
-import pavia_multiview_mlp as mv  # noqa: E402
-from pavia_n1n2 import mean_spectra  # noqa: E402
 from data import (  # noqa: E402
     align_target_bands,
     budgeted_source_split,
@@ -22,6 +21,44 @@ from data import (  # noqa: E402
 )
 
 from scipy.ndimage import uniform_filter  # noqa: E402
+
+DEV = "cuda:0" if torch.cuda.is_available() else "cpu"
+MLP_SEEDS = [0, 1, 2, 3, 4]
+
+
+def l2n(x):
+    n = np.linalg.norm(x, axis=1, keepdims=True)
+    return x / np.clip(n, 1e-8, None)
+
+
+def mean_spectra(img, coords, W, size):
+    H = img.shape[0]
+    tmp = np.empty((H, img.shape[1], img.shape[2]), dtype=np.float32)
+    for b in range(img.shape[2]):
+        tmp[:, :, b] = uniform_filter(img[:, :, b], size=size, mode="nearest")
+    flat = tmp.reshape(-1, img.shape[2])[coords[:, 0] * W + coords[:, 1]]
+    return l2n(flat)
+
+
+def train_mlp_multi(src_feat, src_lab, tgt_feat, C, seeds=MLP_SEEDS, epochs=250):
+    outs = []
+    for sd in seeds:
+        torch.manual_seed(sd)
+        net = torch.nn.Sequential(torch.nn.Linear(src_feat.shape[1], 64), torch.nn.SiLU(),
+                                  torch.nn.Linear(64, C)).to(DEV)
+        X = torch.from_numpy(src_feat).to(DEV)
+        y = torch.from_numpy(src_lab).to(DEV)
+        opt = torch.optim.Adam(net.parameters(), lr=1e-2)
+        for _ in range(epochs):
+            opt.zero_grad()
+            loss = F.cross_entropy(net(X), y)
+            loss.backward()
+            opt.step()
+        with torch.no_grad():
+            p = F.softmax(net(torch.from_numpy(tgt_feat).to(DEV)), 1).cpu().numpy()
+        outs.append(p)
+    return np.mean(outs, axis=0)
+
 
 
 def mean_std_spectra(img, coords, W, size=3):
@@ -85,9 +122,9 @@ ms = []
 for size in (3, 5, 7):
     fs = mean_spectra(src.image, sc, src.image.shape[1], size)
     ft = mean_spectra(aligned, tcoords, W, size)
-    ms.append(mv.train_mlp_multi(fs, sl, ft, C))
+    ms.append(train_mlp_multi(fs, sl, ft, C))
 p_ms = np.mean(ms, 0)
-p_s2 = mv.train_mlp_multi(mean_std_spectra(src.image, sc, src.image.shape[1]), sl,
+p_s2 = train_mlp_multi(mean_std_spectra(src.image, sc, src.image.shape[1]), sl,
                           mean_std_spectra(aligned, tcoords, W), C)
 p = 0.8 * p_ms + 0.2 * p_s2
 np.savez_compressed(a.out, coords=tcoords.astype(np.int64), probs=p.astype(np.float32))

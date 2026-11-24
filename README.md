@@ -115,6 +115,29 @@ does not gate pseudo-labeling either.
   RW-CMM = reliability-weighted class-mean matching (linear-kernel form, not
   DSAN multi-kernel LMMD).
 
+## Reproduction environment
+
+- Python 3.12, PyTorch 2.8.0+cu128 (see `requirements.txt` for the tested range).
+- `cleanlab==1.0.1` was installed in the reported runs; it removes very few
+  pseudo-labelled samples (logged as `[cleanlab] ... newly_removed`).  Pin this
+  version, or set `CLEANLAB=0` and expect slightly different numbers.
+- Datasets are not shipped: Pavia (PaviaU→PaviaC), Houston (13→18) and HyRANK
+  (Dioni→Loukia) are public; see the data-file names above.
+- `tests/` requires torch and the datasets for the protocol-guard tests.
+
+## Hyperparameters selected on target OA
+
+| Setting | Selected by |
+|---|---|
+| patch size (5/7) and epochs (50/100) | target OA |
+| pseudo-label path (history) | target OA |
+| loss weights (CCC/CORAL/RW-CMM/scale-MI/...) | target OA |
+| distillation weight (Pavia) | target OA |
+| adaptive-smoothing constants (60/20/clip 3) | target OA |
+
+This is a test-set selection bias; it is disclosed here rather than removed,
+because the reported numbers were produced with these choices.
+
 ## Layout
 
 ```

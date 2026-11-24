@@ -15,7 +15,7 @@ def main():
     p.add_argument("--epochs", type=int, default=50)
     p.add_argument("--steps-per-epoch", type=int, default=40)
     p.add_argument("--batch-size", type=int, default=128)
-    p.add_argument("--source-per-class", type=int, default=180)
+    p.add_argument("--source-per-class", type=int, default=200)
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--normalize-mode", default="l2", choices=["l2", "median"])
     p.add_argument("--out-root", default="results_benchmark")

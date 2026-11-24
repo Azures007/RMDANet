@@ -107,13 +107,13 @@ def protocol_args(dataset: str, data_path: str | None = None) -> argparse.Namesp
 
 
 def _extract_patch(image: np.ndarray, r: int, c: int, size: int) -> np.ndarray:
+    """Symmetric padding, identical to data.PatchDataset used at evaluation."""
     half = size // 2
-    h, w, bands = image.shape
-    r0, r1 = max(0, r - half), min(h, r + half + 1)
-    c0, c1 = max(0, c - half), min(w, c + half + 1)
-    patch = np.zeros((size, size, bands), dtype=np.float32)
-    patch[r0 - (r - half): r1 - (r - half), c0 - (c - half): c1 - (c - half)] = image[r0:r1, c0:c1]
-    return patch.transpose(2, 0, 1)
+    rows = np.arange(r - half, r + half + 1)
+    cols = np.arange(c - half, c + half + 1)
+    patch = np.take(image, rows, axis=0, mode="symmetric")
+    patch = np.take(patch, cols, axis=1, mode="symmetric")
+    return patch.astype(np.float32).transpose(2, 0, 1)
 
 
 def build_arrays(args: argparse.Namespace, seed: int, source_per_class: int, target_pool: int,

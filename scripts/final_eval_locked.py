@@ -116,53 +116,6 @@ def main():
                 for batch in adapt_loader:
                     model(batch[0].to(device,non_blocking=True))
         model.eval()
-    _tent_env = os.environ.get("TENT", "").strip().lower()
-    _cfg_tent = getattr(t, "eval_tent", None)
-    if _tent_env != "":
-        tent_enabled = _tent_env in ("1", "true", "yes")
-    elif _cfg_tent is not None:
-        tent_enabled = bool(_cfg_tent)
-    else:
-        tent_enabled = False  # strict default: TENT is opt-in only (TENT=1)
-    if tent_enabled:
-        # Test-time entropy minimization: adapt only BatchNorm affine params/stats
-        # on unlabeled target data (no target GT used).
-        bn_params = []
-        for module in model.modules():
-            if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
-                module.train()
-                if module.weight is not None:
-                    bn_params.append(module.weight)
-                if module.bias is not None:
-                    bn_params.append(module.bias)
-        if not bn_params:
-            print("[TENT] no BatchNorm affine parameters found; skipped")
-        else:
-            for module in model.modules():
-                if not isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
-                    module.eval()
-            optimizer = torch.optim.Adam(bn_params, lr=float(os.environ.get("TENT_LR", "0.001")))
-            steps = int(os.environ.get("TENT_STEPS", "50"))
-            if adapt_loader is None:
-                adapt_loader = build_target_adaptation_loader(t, aligned)
-            iterator = iter(adapt_loader)
-            done = 0
-            while done < steps:
-                try:
-                    batch = next(iterator)
-                except StopIteration:
-                    iterator = iter(adapt_loader)
-                    batch = next(iterator)
-                x = batch[0].to(device, non_blocking=True)
-                logits = model(x).logits.float()
-                prob = torch.softmax(logits, dim=1)
-                loss = -(prob * torch.log(prob.clamp_min(1e-8))).sum(dim=1).mean()
-                optimizer.zero_grad(set_to_none=True)
-                loss.backward()
-                optimizer.step()
-                done += 1
-            model.eval()
-            print(f"[TENT] adapted BN affine ({len(bn_params)} tensors) in {steps} steps")
     if args.sliding:
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         from eval_prior_calib import em_target_prior,metrics_from_confusion
@@ -292,33 +245,6 @@ def main():
             smooth_sigma = float(_cfg_smooth)
         else:
             smooth_sigma = 4.0 if _key == 'pavia' else 0.0
-        if os.environ.get("PAVIA_POST", "0").strip() == "1":
-            from scipy.ndimage import gaussian_filter, uniform_filter
-            _nc = int(t.num_classes)
-            _sigvec = [float(os.environ.get("PAVIA_DEF_SIGMA", "3"))] * _nc
-            for _pair in os.environ.get("PAVIA_SIGMA_MAP", "5:1").split(","):
-                _pair = _pair.strip()
-                if _pair:
-                    _k, _v = _pair.split(":")
-                    _sigvec[int(_k)] = float(_v)
-            _pm = np.zeros((height, width, _nc), dtype="float32")
-            _pm[coordinates[:, 0], coordinates[:, 1]] = probabilities.astype("float32")
-            _sm = np.zeros_like(_pm)
-            for _c in range(_nc):
-                _sm[:, :, _c] = gaussian_filter(_pm[:, :, _c], sigma=_sigvec[_c], mode="nearest")
-            _tree = int(os.environ.get("PAVIA_TREE_CLS", "0"))
-            _mead = int(os.environ.get("PAVIA_MEADOW_CLS", "5"))
-            _rc = float(os.environ.get("PAVIA_RESCUE_CONF", "0.35"))
-            _rn = float(os.environ.get("PAVIA_RESCUE_NEIGH", "0.5"))
-            _pred = _sm.argmax(2)
-            _mead_conf = _sm[:, :, _mead]
-            _neigh = uniform_filter(_mead_conf, size=3, mode="nearest")
-            _rescue = (_pred == _tree) & (_mead_conf >= _rc) & (_neigh >= _rn)
-            _n_rescue = int(_rescue.sum())
-            _sm[_rescue, :] = 0.0
-            _sm[_rescue, _mead] = 1.0
-            probabilities = _sm[coordinates[:, 0], coordinates[:, 1]].astype("float64")
-            print(f"[PAVIA-POST] sigmas={_sigvec} rescue={_n_rescue}")
         if os.environ.get('EDGE_SMOOTH','').strip()=='1':
             from scipy.ndimage import uniform_filter
             _rad = int(os.environ.get('EDGE_RADIUS','8'))
@@ -418,10 +344,6 @@ def main():
                     corr_Ip=uniform_filter(guide*pch,size=size,mode='nearest')
                     cov_Ip=corr_Ip-mean_I*mean_p
                     eps_use = eps
-                    if os.environ.get('WEAK_GF','').strip()=='1':
-                        weak_ids = {int(v) for v in os.environ.get('WEAK_GF_IDS','2,3,5').split(',') if v.strip()}
-                        if cidx in weak_ids:
-                            eps_use = eps * float(os.environ.get('WEAK_GF_FACTOR','0.5'))
                     a=cov_Ip/(var_I+eps_use)
                     b=mean_p-a*mean_I
                     q=uniform_filter(a,size=size,mode='nearest')*guide+uniform_filter(b,size=size,mode='nearest')
@@ -458,60 +380,12 @@ def main():
         else:
             alpha_vec=np.full(t.num_classes,p2_alpha)
         adjusted=probabilities*np.exp(alpha_vec[None,:]*np.log(target_prior/source_prior)[None,:])
-        _mm_env = os.environ.get("MARGIN_MATCH", "").strip()
-        _mm_cfg = getattr(t, "eval_margin_match", None)
-        if _mm_env != "":
-            mm_enabled = _mm_env == "1"
-        elif _mm_cfg is not None:
-            mm_enabled = bool(_mm_cfg)
-        else:
-            mm_enabled = False
         # Target GT is opened here, after every prediction is frozen, for scoring only.
         gt = load_target_ground_truth_only(t.data_path, t.target_name, t.num_classes)
         gt_at_coords = labels_at_coordinates(gt, coordinates)
         labeled_mask = gt_at_coords > 0
         labels_np = (gt_at_coords[labeled_mask] - 1)
-        if mm_enabled:
-            eta = float(os.environ.get("MM_ETA", str(getattr(t, "eval_mm_eta", 0.5))))
-            iters = int(os.environ.get("MM_ITERS", str(getattr(t, "eval_mm_iters", 20))))
-            logp = np.log(np.clip(adjusted, 1e-12, None))
-            bias = np.zeros(t.num_classes)
-            for _ in range(iters):
-                logits_iter = logp + bias[None, :]
-                logits_iter = logits_iter - logits_iter.max(axis=1, keepdims=True)
-                prob_iter = np.exp(logits_iter)
-                prob_iter = prob_iter / prob_iter.sum(axis=1, keepdims=True)
-                marginal = prob_iter.mean(axis=0)
-                bias = bias + eta * (np.log(target_prior) - np.log(np.clip(marginal, 1e-8, None)))
-            logp_final = logp + bias[None, :]
-            _pb_env = os.environ.get("PAIR_BIAS", "").strip()
-            _pb_cfg = getattr(t, "eval_pair_bias", None)
-            if (_pb_env == "1") if _pb_env != "" else bool(_pb_cfg):
-                pairs = []
-                for part in os.environ.get("PAIRS", "3,1;5,0;6,2").split(";"):
-                    if "," in part:
-                        left, right = part.split(",")[:2]
-                        pairs.append((int(left), int(right)))
-                eta_pair = float(os.environ.get("PAIR_ETA", str(getattr(t, "eval_pair_eta", 0.3))))
-                for _ in range(int(os.environ.get("PAIR_ITERS", str(getattr(t, "eval_pair_iters", 10))))):
-                    logits_pair = logp_final - logp_final.max(axis=1, keepdims=True)
-                    prob_pair = np.exp(logits_pair)
-                    prob_pair = prob_pair / prob_pair.sum(axis=1, keepdims=True)
-                    pred_pair = prob_pair.argmax(axis=1)
-                    for left, right in pairs:
-                        count_left = float(np.sum(pred_pair == left))
-                        count_right = float(np.sum(pred_pair == right))
-                        if count_left <= 0.5 or count_right <= 0.5:
-                            continue
-                        desired = np.log(target_prior[left] / max(target_prior[right], 1e-12))
-                        current = np.log(count_left / count_right)
-                        shift = eta_pair * (desired - current)
-                        bias[left] += 0.5 * shift
-                        bias[right] -= 0.5 * shift
-                    logp_final = logp + bias[None, :]
-            prediction = logp_final.argmax(axis=1)[labeled_mask]
-        else:
-            prediction=adjusted.argmax(axis=1)[labeled_mask]
+        prediction=adjusted.argmax(axis=1)[labeled_mask]
         assert len(labels_np) == len(prediction), (len(labels_np), len(prediction))
         confusion=np.zeros((t.num_classes,t.num_classes),dtype=np.int64)
         for truth,pred in zip(labels_np,prediction):confusion[truth,pred]+=1
