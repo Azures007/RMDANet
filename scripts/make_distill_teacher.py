@@ -27,8 +27,7 @@ MLP_SEEDS = [0, 1, 2, 3, 4]
 
 
 def l2n(x):
-    n = np.linalg.norm(x, axis=1, keepdims=True)
-    return x / np.clip(n, 1e-8, None)
+    return x / (np.linalg.norm(x, axis=1, keepdims=True) + 1e-8)
 
 
 def mean_spectra(img, coords, W, size):
