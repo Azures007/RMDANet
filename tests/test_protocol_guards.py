@@ -43,20 +43,6 @@ def test_non_sliding_eval_is_refused(tmp_path):
     assert "ADAPTIVE_SMOOTH" in (res.stdout + res.stderr)
 
 
-def test_prior_calib_requires_sliding(tmp_path):
-    cmd = [
-        sys.executable, "-u", str(ROOT / "scripts" / "final_eval_locked.py"),
-        "--checkpoint", str(tmp_path / "ckpt.pt"),
-        "--data-path", str(tmp_path),
-        "--output", str(tmp_path / "out.json"),
-        "--prior-calib", "--confirm-final-eval",
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True,
-                         env=_clean_env(ADAPTIVE_SMOOTH="0"))
-    assert res.returncode != 0
-    assert "sliding" in (res.stdout + res.stderr)
-
-
 def test_adaptation_loader_is_label_free():
     import numpy as np
     import trainer

@@ -281,13 +281,6 @@ class CenterSpectralShapeEncoder(nn.Module):
 
 
 
-_RUNTIME_DOMAIN = {"mode": "source"}
-
-
-def set_runtime_domain(mode: str) -> None:
-    _RUNTIME_DOMAIN["mode"] = "target" if mode == "target" else "source"
-
-
 class CosineClassifier(nn.Module):
     def __init__(self, feature_dim: int, num_classes: int, initial_scale: float = 12.0) -> None:
         super().__init__()

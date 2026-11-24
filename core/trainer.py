@@ -32,7 +32,7 @@ from data import (
     stratified_source_split,
 )
 from memory import ReliabilityPrototypeMemory
-from model import DualReliabilityEncoder, ModelOutput, set_runtime_domain
+from model import DualReliabilityEncoder, ModelOutput
 from prat import PhaseReliabilityResidualAmplitudeTransfer
 from loss_families import family_totals
 from v71_controls import (reliability_rwcmm, maturity_snapshot, independent_spectral_view,
@@ -1105,7 +1105,6 @@ def run_epoch(
             strong_target = None
             if target_adaptation:
                 strong_target = strong_target_augmentation(target_x, args)
-                set_runtime_domain("target")
                 with autocast_context(device, args.amp):
                     teacher_target = teacher(target_x)
                 teacher_probability = reliable_output_probability(teacher_target)
@@ -1115,10 +1114,8 @@ def run_epoch(
                     )
         optimizer.zero_grad(set_to_none=True)
         with autocast_context(device, args.amp):
-            set_runtime_domain("source")
             source_output = student(source_x)
             styled_output = student(styled_source) if args.use_prat else source_output
-            set_runtime_domain("target")
             target_output = student(target_x) if target_adaptation else None
             strong_target_output = student(strong_target) if target_adaptation else None
 
@@ -1185,7 +1182,6 @@ def run_epoch(
                 torch.cat(prototype_logits, dim=0),
             )
 
-            open_set_unknown = None
             if target_adaptation:
                 assert target_output is not None and strong_target_output is not None
                 assert teacher_target is not None and teacher_probability is not None
@@ -1210,10 +1206,9 @@ def run_epoch(
                         agreement_score = js_agreement(base_prob, probe_prob)
                         same = base_prob.argmax(1).eq(probe_prob.argmax(1))
                         agreement_score = agreement_score * same.float()
-                        if args.independent_target_reweight:
-                            reliability_batch.reliability = (
-                                reliability_batch.reliability *
-                                (0.4 + 0.6 * agreement_score).detach())
+                    reliability_batch.reliability = (
+                        reliability_batch.reliability *
+                        (0.4 + 0.6 * agreement_score).detach())
             else:
                 fallback_probability = F.softmax(source_output.logits.detach().float(), dim=1)
                 reliability_batch = memory.empty_batch(fallback_probability)
@@ -1368,11 +1363,6 @@ def run_epoch(
             "alignment_scale": source_loss.new_tensor(maturity_factor),
             "alignment_active_epochs": source_loss.new_tensor(alignment_active_epochs),
             "rwcmm_scale": source_loss.new_tensor(effective_rwcmm_lambda),
-            "unknown": (
-                open_set_unknown.detach()
-                if open_set_unknown is not None
-                else source_loss.new_tensor(0.0)
-            ),
             **{name: value.detach() for name, value in family_totals_map.items()},
         }
         for key, value in batch_values.items():
@@ -1849,8 +1839,11 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                     f"time={elapsed:.1f}m"
                 )
             if refine_epoch % args.eval_interval == 0 or refine_epoch == args.refine_epochs:
-                source_teacher = evaluate_source(teacher, loaders["source_validation_loader"], device)
-                source_student = evaluate_source(student, loaders["source_validation_loader"], device)
+                if loaders["source_validation_loader"] is not None:
+                    source_teacher = evaluate_source(teacher, loaders["source_validation_loader"], device)
+                    source_student = evaluate_source(student, loaders["source_validation_loader"], device)
+                else:
+                    source_teacher = source_student = 0.0
                 diagnostics = memory.unsupervised_diagnostics()
                 target_consistency = target_consistency_score(
                     teacher, loaders["target_fit_loader"], device
@@ -1898,6 +1891,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 "target_valid": memory.target_valid.detach().cpu(),
             },
             "args": vars(args),
+            "dataset": getattr(args, "dataset", ""),
             "selection": {
                 "main_best_epoch": int(candidates[0]["epoch"]),
                 "refinement_best_epoch": int(final_record["epoch"]),

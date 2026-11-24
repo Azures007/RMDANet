@@ -42,9 +42,9 @@ PyTorch with CUDA is expected (developed on RTX 4090, torch 2.8).
 ## Data layout
 
 ```
-<Pavia_dir>/{data.mat, gt.mat}
-<Houston_dir>/{data.mat, gt.mat}
-<HyRANK_dir>/{data.mat, gt.mat}
+<Pavia_dir>/{paviaU.mat, paviaU_7gt.mat, paviaC.mat, paviaC_7gt.mat}
+<Houston_dir>/{Houston13.mat, Houston13_7gt.mat, Houston18.mat, Houston18_7gt.mat}
+<HyRANK_dir>/{Dioni.mat, Dioni_12gt.mat, Loukia.mat, Loukia_12gt.mat}
 ```
 
 Each `datasets/<name>/config.yaml` defines bands, classes, patch size, loss

@@ -22,7 +22,7 @@ from data import (PatchDataset,align_target_bands,coordinates_from_mask,
                   labels_at_coordinates,load_source_scene,load_target_ground_truth_only,
                   load_target_image_only)
 from trainer import (DualReliabilityEncoder,build_parser,build_target_adaptation_loader,
-                     build_target_evaluation_loader,evaluate_target,predict_probabilities)
+                     build_target_evaluation_loader,evaluate_target)
 
 def main():
 
@@ -32,7 +32,6 @@ def main():
     p.add_argument('--device',default='cuda:0')
     p.add_argument('--output',required=True)
     p.add_argument('--confirm-final-eval',action='store_true')
-    p.add_argument('--prior-calib',action='store_true',dest='prior_calib')
     p.add_argument('--adabn',action='store_true',dest='adabn')
     p.add_argument('--sliding',action='store_true',dest='sliding')
     args=p.parse_args()
@@ -42,11 +41,6 @@ def main():
             "[strict] ADAPTIVE_SMOOTH is ON by default (VERSION.txt) but the full-image "
             "probability map only exists with --sliding. Add --sliding for reported numbers, "
             "or set ADAPTIVE_SMOOTH=0 to disable smoothing explicitly."
-        )
-    if args.prior_calib and not args.sliding:
-        raise SystemExit(
-            "[strict] --prior-calib estimates the target prior from a GT-masked loader; "
-            "run with --sliding (full-image predictions) instead."
         )
     path=Path(args.checkpoint);out=Path(args.output)
     if not path.is_file(): raise FileNotFoundError(path)
@@ -108,12 +102,11 @@ def main():
     # (non-sliding scoring / prior calibration).  The sliding path predicts first.
     loader=None
     adapt_loader=None
-    if (not args.sliding) or args.prior_calib:
+    if not args.sliding:
         print('[FINAL EVAL] Loading TARGET GT NOW for reporting ONLY')
         loader=build_target_evaluation_loader(t,aligned)
     if args.adabn:
         adapt_loader=build_target_adaptation_loader(t,aligned)
-    if args.adabn:
         # P7: AdaBN — recompute BatchNorm statistics on unlabeled target data.
         bn_modules=[m for m in model.modules() if isinstance(m,torch.nn.modules.batchnorm._BatchNorm)]
         print(f'[FINAL EVAL] AdaBN on {len(bn_modules)} BN layer(s)')
@@ -287,12 +280,6 @@ def main():
                 _conv = uniform_filter(_eq, size=2*_rr+1, mode='nearest')
                 _m = _lab_map==_c
                 _agree[_m] = _conv[_m]/(_convv[_m]+1e-8)
-            _pcs = os.environ.get("PERCLASS_SIGMA", "").strip()
-            if _pcs:
-                for _p in _pcs.split(","):
-                    _k, _v = _p.split(":")
-                    if float(_v) <= 0.0:
-                        _sm[:, :, int(_k)] = _pm[:, :, int(_k)]
             _agr_v = _agree[coordinates[:,0],coordinates[:,1]].astype('float64')
             _sel = _agr_v >= _thr
             probabilities = np.where(_sel[:,None], _sm_v, probabilities)
@@ -458,7 +445,7 @@ def main():
         p2_iters=int(os.environ.get('P2_EM_ITERS','30'))
         p2_smooth=float(os.environ.get('P2_SMOOTH','0.5'))
         p2_floor=float(os.environ.get('P2_FLOOR','0.02'))
-        p2_alpha=float(os.environ.get('P2_ALPHA','0.5'))
+        p2_alpha=float(os.environ.get('P2_ALPHA','0.0'))
         target_prior=em_target_prior(probabilities,source_prior,iterations=p2_iters)
         target_prior=(1.0-p2_smooth)*target_prior+p2_smooth*source_prior
         target_prior=np.clip(target_prior,p2_floor,None);target_prior=target_prior/target_prior.sum()
@@ -529,47 +516,7 @@ def main():
         confusion=np.zeros((t.num_classes,t.num_classes),dtype=np.int64)
         for truth,pred in zip(labels_np,prediction):confusion[truth,pred]+=1
         metrics=metrics_from_confusion(confusion)
-        metrics['inference']={'sliding_offsets':len(offsets),'prior_calib':True}
-    elif args.prior_calib:
-        sys.path.insert(0,str(Path(__file__).resolve().parent))
-        from eval_prior_calib import em_target_prior,metrics_from_confusion
-        probabilities_list=[];label_list=[]
-        with torch.no_grad():
-            for batch in loader:
-                x=batch[0].to(device,non_blocking=True)
-                probabilities_list.append(predict_probabilities(model,x,use_tta=t.final_tta).float().cpu())
-                label_list.append(batch[1].cpu())
-        probabilities=torch.cat(probabilities_list).numpy().astype('float64')
-        _slab2=dict(pavia=(2,1.0),houston=(2,1.5),hyrank=(1,1.5))
-        _k2=str(getattr(t,'dataset','') or '').lower()
-        _d_temp2=getattr(t,'eval_temperature',None)
-        if _d_temp2 is None: _d_temp2=_slab2.get(_k2,(1,1.0))[1]
-        _d_temp2=float(_d_temp2)
-        probabilities=apply_temperature(probabilities, float(os.environ.get('EVAL_TEMPERATURE',str(_d_temp2))))
-        labels=torch.cat(label_list).numpy().astype('int64')
-        num_classes=t.num_classes
-        source_prior=np.full(num_classes,1.0/num_classes,dtype='float64')
-        p2_iters=int(os.environ.get('P2_EM_ITERS','30'))
-        p2_smooth=float(os.environ.get('P2_SMOOTH','0.5'))
-        p2_floor=float(os.environ.get('P2_FLOOR','0.02'))
-        p2_alpha=float(os.environ.get('P2_ALPHA','0.5'))
-        target_prior=em_target_prior(probabilities,source_prior,iterations=p2_iters)
-        target_prior=(1.0-p2_smooth)*target_prior+p2_smooth*source_prior
-        target_prior=np.clip(target_prior,p2_floor,None);target_prior=target_prior/target_prior.sum()
-        probabilities=np.asarray(probabilities).reshape(-1,num_classes)
-        target_prior=np.asarray(target_prior).reshape(-1)
-        source_prior=np.asarray(source_prior).reshape(-1)
-        if os.environ.get("CLASSLWISE_ALPHA","").strip()=="1":
-            weak_mask=target_prior < (1.0/num_classes)*0.7
-            alpha_vec=np.where(weak_mask,0.8,0.3).reshape(-1)
-        else:
-            alpha_vec=np.full(num_classes,p2_alpha)
-        adjusted=probabilities*np.exp(alpha_vec[None,:]*np.log(target_prior/source_prior)[None,:])
-        prediction=adjusted.argmax(axis=1)
-        confusion=np.zeros((num_classes,num_classes),dtype='int64')
-        for truth,pred in zip(labels,prediction):confusion[truth,pred]+=1
-        metrics=metrics_from_confusion(confusion)
-        metrics['prior_calib']={'alpha':0.5,'smooth':0.5,'floor':0.02,'target_prior':target_prior.tolist()}
+        metrics['inference']={'sliding_offsets':len(offsets)}
     else:
         metrics=evaluate_target(model,loader,device,num_classes=t.num_classes,use_tta=t.final_tta)
     payload={'checkpoint':str(path),'selection':checkpoint['selection'],'metrics':metrics}

@@ -97,6 +97,7 @@ def protocol_args(dataset: str, data_path: str | None = None) -> argparse.Namesp
     a = base_trainer.load_config_into_args(a, str(ROOT / "datasets" / dataset / "config.yaml"))
     a.num_workers = 0
     a.skip_final_evaluation = True
+    a.dataset = dataset
     if data_path is None:
         env = ENV_DIR.get(dataset)
         a.data_path = str(env) if env else str(Path(DATASETS_ROOT) / DATASET_DIR[dataset])
@@ -175,7 +176,14 @@ def evaluate(model: nn.Module, args: argparse.Namespace, target_image: np.ndarra
     height, width = gt.shape
     prob_map = np.zeros((height, width, int(args.num_classes)), dtype=np.float32)
     prob_map[coords[:, 0], coords[:, 1]] = probability
-    gsd = float(getattr(args, "gsd_m", 1.0) or 1.0)
+    gsd = 1.0
+    try:
+        import yaml as _yaml
+        _cfg_path = ROOT / "datasets" / str(getattr(args, "dataset", "")) / "config.yaml"
+        _cfg = _yaml.safe_load(_cfg_path.read_text(encoding="utf-8")) or {}
+        gsd = float(_cfg.get("gsd_m", 1.0) or 1.0)
+    except Exception:
+        gsd = 1.0
     extent = gsd * float(args.patch_size)
     sigma = float(np.clip(round((60.0 - extent) / 20.0), 0, 3))
     if sigma > 0:
