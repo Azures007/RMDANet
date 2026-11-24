@@ -46,7 +46,7 @@ uda:
   rwcmm_warm_epochs: 8
   pseudo_confidence: 0.90
   reliability_threshold: 0.35
-  pseudo_margin: 0.10  # top-1/top-2 margin gate; also 0.5x in collapse guard
+  pseudo_margin: 0.10  # collapse guard only (0.5x); not a main-selection gate
   pseudo_min_per_class: 0
   lambda_ccc: 0.5
   ccc_start_epoch: 0
