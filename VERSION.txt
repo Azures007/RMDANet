@@ -15,4 +15,4 @@ Training switches: PAVIA_BEST / HOUSTON_BEST / HYRANK_BEST (parameters in
 core/trainer.py: BEST_PROFILES).
 
 Disclosure: hyperparameters were selected during development while observing
-target OA; see docs/HYPERPARAM_SELECTION.md and docs/PROTOCOL_AUDIT.md.
+target OA; see the Protocol and disclosures section of README.md.

@@ -3,9 +3,7 @@
 These tests encode the rules that keep reported numbers reproducible and
 label-free:
   * non-sliding evaluation refuses to run while adaptive smoothing is on;
-  * prior calibration only allowed with --sliding (full-image prediction);
-  * the optional adaptation loader (TENT/AdaBN) samples ALL valid pixels and
-    never the ground-truth mask;
+  * the adaptation loader samples ALL valid pixels and never the ground-truth mask;
   * historical no-op switches are neutralised and recorded.
 """
 import argparse
@@ -24,7 +22,7 @@ sys.path.insert(0, str(ROOT / "core"))
 
 def _clean_env(**overrides):
     env = dict(os.environ)
-    for k in ("TENT", "MARGIN_MATCH", "ADAPTIVE_SMOOTH"):
+    for k in ("ADAPTIVE_SMOOTH",):
         env.pop(k, None)
     env.update(overrides)
     return env

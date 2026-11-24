@@ -93,6 +93,8 @@ def apply_ablate(args):
         args.use_target_prototypes = False
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
+    if bool(getattr(args, "disable_prat_flag", False)):
+        args.use_prat = False
     return args
 
 

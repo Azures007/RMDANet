@@ -374,7 +374,7 @@ def main():
         probabilities=np.asarray(probabilities).reshape(-1,t.num_classes)
         target_prior=np.asarray(target_prior).reshape(-1)
         source_prior=np.asarray(source_prior).reshape(-1)
-        if os.environ.get("CLASSLWISE_ALPHA","").strip()=="1":
+        if os.environ.get("CLASSWISE_ALPHA","").strip()=="1":
             weak_mask=target_prior < (1.0/t.num_classes)*0.7
             alpha_vec=np.where(weak_mask,0.8,0.3).reshape(-1)
         else:

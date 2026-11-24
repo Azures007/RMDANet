@@ -86,8 +86,9 @@ then further reduced by a clean mask, a class-balanced top-k quota, the
 weak-class quota and the optional collapse guard.
 
 `rmpm_min_age` / `rmpm_min_streak` do **not** gate the main selection: they are
-used only by the maturity statistic and the collapse guard.  `pseudo_margin`
-likewise enters only the collapse guard (at 0.5x its value).  Since
+read only by the maturity statistic.  `pseudo_margin` is used only by the
+weak-class quota rescue (at 0.5x its value), which is disabled while
+`pseudo_min_per_class: 0`.  Since
 `align_maturity_gate` is false in all released configs, the maturity statistic
 does not gate pseudo-labeling either.
 

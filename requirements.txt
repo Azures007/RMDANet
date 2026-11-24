@@ -12,3 +12,4 @@ PyYAML>=6.0
 h5py>=3.8            # MATLAB v7.3 .mat files
 cleanlab==1.0.1      # pseudo-label clean mask
 tqdm>=4.60
+pytest>=8.0          # tests only

@@ -143,26 +143,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--pseudo_balance_flag",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Pavia-only: strict pseudo-label class balancing (target side)",
+        help="Strict pseudo-label class balancing (target side)",
     )
     parser.add_argument(
         "--disable_prat_flag",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help=(
-            "Disable PRAT only for PaviaU->PaviaC. "
-            "Ignored for Houston and all other dataset pairs."
-        ),
+        help="Disable PRAT for every dataset.",
     )
 
     parser.add_argument(
         "--collapse_guard_flag",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help=(
-            "Enable a PaviaU->PaviaC-only running pseudo-class collapse guard. "
-            "Ignored for Houston and all other dataset pairs."
-        ),
+        help="Enable the running pseudo-class collapse guard.",
     )
     parser.add_argument("--prat_style_max", type=float, default=0.64)
     parser.add_argument("--prat_warm_epochs", type=int, default=55)
@@ -270,11 +264,14 @@ def load_config_into_args(args: argparse.Namespace, config_path: str) -> argpars
         cfg = yaml.safe_load(f)
     if not isinstance(cfg, dict):
         raise ValueError(f"Config must be a dict, got {type(cfg)}")
-    for _section_name, section in cfg.items():
-        if not isinstance(section, dict):
-            continue
-        for key, value in section.items():
+    for key, value in cfg.items():
+        if isinstance(value, dict):
+            for sub_key, sub_value in value.items():
+                setattr(args, sub_key, sub_value)
+        else:
             setattr(args, key, value)
+    if not str(getattr(args, "dataset", "") or ""):
+        args.dataset = _Path(config_path).parent.name
     print(f"[config] loaded {config_path}")
     return args
 
@@ -1949,12 +1946,3 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-def main() -> None:
-    args = build_parser().parse_args()
-    if getattr(args, "config", ""):
-        args = load_config_into_args(args, args.config)
-    train(args)
-
-
-if __name__ == "__main__":
-    main()
