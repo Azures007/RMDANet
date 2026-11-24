@@ -6,11 +6,10 @@ Protocol: target labels are never used in training, pseudo-labeling or
 inference; target GT is read only after predictions are frozen.  Hyperparameter
 selection did observe target OA during development (see HYPERPARAM_SELECTION).
 
-Single-model results (source 200/class unless stated):
-  Pavia  19 seed, + distill         88.81 +- 0.60 (best 89.70)
-  Pavia   10% labels, + distill     90.05 +- 0.15 (3 seed)
-  Houston 8 seed, no distill        80.05 (best 80.88)
-  HyRANK  3 seed, history            62.66 +- 2.14 (best 64.97)
+Single-model results (source 200/class):
+  Pavia   19-seed mean, + distill    88.81 +- 0.60
+  Houston  8-seed mean, no distill   80.05
+  HyRANK   3-seed mean, history      62.66 +- 2.14
 
 Training switches: PAVIA_BEST / HOUSTON_BEST / HYRANK_BEST (parameters in
 core/trainer.py: BEST_PROFILES).
