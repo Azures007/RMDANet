@@ -93,14 +93,27 @@ does not gate pseudo-labeling either.
 
 ## Protocol and disclosures
 
-- Training, pseudo labels, prototype updates and the teacher never touch
-  target ground truth; evaluation reads it only after all predictions exist.
-- Hyperparameters (patch size, epochs, pseudo-label path, loss weights,
-  smoothing constants) were selected during development while observing target
-  OA.  This is a test-set selection bias and is disclosed in
-  `docs/HYPERPARAM_SELECTION.md`; `docs/PROTOCOL_AUDIT.md` lists the runtime
-  guarantees, and `docs/TERMINOLOGY.md` fixes the naming of CCC / class-mean
-  matching.
+- Training, pseudo labels, prototype updates and the teacher never read target
+  ground truth.  Evaluation predicts every image-valid pixel first and only then
+  opens target GT to compute OA/AA/Kappa.
+- **Hyperparameters were selected during development while observing target
+  OA** (patch size, epochs, pseudo-label path, loss weights).  This is a
+  test-set selection bias: the reported numbers are not from a blind, fully
+  pre-registered configuration.
+- The Pavia teacher is trained on source labels only; the target image is used
+  as an unlabeled input (transductive), and the teacher is discarded at
+  inference.  Houston and HyRANK use no teacher.
+- Adaptive Gaussian smoothing uses `extent = gsd_m * patch` and
+  `sigma = clip(round((60 - extent) / 20), 0, 3)`; the constants were fixed
+  while observing target OA.
+- `cleanlab` is optional (`CLEANLAB=auto` by default): if installed it filters
+  noisy pseudo-labels, otherwise it is skipped.  Pin the same version when
+  reproducing.
+- `baselines/` are compact re-implementations of the compared methods, not the
+  authors' official code.
+- CCC = Class-Conditional Contrastive alignment (not canonical correlation);
+  RW-CMM = reliability-weighted class-mean matching (linear-kernel form, not
+  DSAN multi-kernel LMMD).
 
 ## Layout
 

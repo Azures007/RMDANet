@@ -33,7 +33,7 @@ def main():
         if m:
             rows.append(("RMPDA-Net", m))
 
-    print(f"\n{'Model':<10s}{'OA':>9s}{'AA':>9s}{'Kappa':>9s}   (# per-class acc)")
+    print(f"\n{'Model':<10s}{'OA':>9s}{'AA':>9s}{'Kappa':>9s}")
     print("-" * 96)
     for name, m in rows:
         print(f"{name:<10s}{m['OA']:>9.2f}{m['AA']:>9.2f}{m['Kappa']:>9.4f}")

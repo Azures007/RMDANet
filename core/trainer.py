@@ -1278,7 +1278,7 @@ def run_epoch(
                 # CCC warm-up: 从 0 线性升到 lambda_ccc
                 warm = int(getattr(args, "ccc_warm_epochs", 0))
                 if warm > 0:
-                    used = (alignment_active_epochs if args.align_maturity_gate else epoch - args.ccc_start_epoch)
+                    used = (alignment_active_epochs if args.align_maturity_gate else epoch - args.ccc_start_epoch + 1)
                     progress = min(1.0, max(0.0, used / max(1, warm)))
                     ccc_lambda = args.lambda_ccc * progress
 
@@ -1645,6 +1645,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             and hasattr(memory, "refresh_clean_mask")
         ):
             memory.refresh_clean_mask()
+        # Fixed EMA schedule (config/CLI ema_decay is intentionally overridden).
         args.ema_decay = min(0.999, 0.99 + 0.009 * (epoch / max(1, args.epochs)))
         metrics = run_epoch(
             epoch=epoch,

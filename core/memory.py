@@ -119,59 +119,6 @@ class ReliabilityPrototypeMemory:
         self.target_stability = torch.ones(*shape, device=device)
 
     @torch.no_grad()
-    def state_dict(self) -> dict[str, torch.Tensor | int | float]:
-        return {
-            "prob_memory": self.prob_memory.detach().cpu(),
-            "feature_memory": self.feature_memory.detach().cpu(),
-            "valid": self.valid.detach().cpu(),
-            "age": self.age.detach().cpu(),
-            "streak": self.streak.detach().cpu(),
-            "last_label": self.last_label.detach().cpu(),
-            "reliability_memory": self.reliability_memory.detach().cpu(),
-            "target_prior": self.target_prior.detach().cpu(),
-            "prior_updates": int(self.prior_updates),
-            "selection_prior": self.selection_prior.detach().cpu(),
-            "selection_updates": int(self.selection_updates),
-            "source_prototypes": self.source_prototypes.detach().cpu(),
-            "source_valid": self.source_valid.detach().cpu(),
-            "source_support": self.source_support.detach().cpu(),
-            "target_prototypes": self.target_prototypes.detach().cpu(),
-            "target_valid": self.target_valid.detach().cpu(),
-            "target_support": self.target_support.detach().cpu(),
-            "target_reliability": self.target_reliability.detach().cpu(),
-            "target_updates": self.target_updates.detach().cpu(),
-            "target_stability": self.target_stability.detach().cpu(),
-        }
-
-    @torch.no_grad()
-    def load_state_dict(self, state: dict[str, torch.Tensor | int | float]) -> None:
-        tensor_names = [
-            "prob_memory",
-            "feature_memory",
-            "valid",
-            "age",
-            "streak",
-            "last_label",
-            "reliability_memory",
-            "target_prior",
-            "source_prototypes",
-            "source_valid",
-            "source_support",
-            "target_prototypes",
-            "target_valid",
-            "target_support",
-            "target_reliability",
-            "target_updates",
-            "target_stability",
-        ]
-        for name in tensor_names:
-            destination = getattr(self, name)
-            destination.copy_(state[name].to(self.device))
-        self.prior_updates = int(state.get("prior_updates", 0))
-        if "selection_prior" in state:
-            self.selection_prior.copy_(state["selection_prior"].to(self.device))
-        self.selection_updates = int(state.get("selection_updates", 0))
-
     @torch.no_grad()
     def update_source_prototypes(self, features: torch.Tensor, labels: torch.Tensor,
                                  logits: torch.Tensor | None = None) -> None:
@@ -538,12 +485,17 @@ class ReliabilityPrototypeMemory:
     @torch.no_grad()
     def refresh_clean_mask(self) -> None:
         """Use cleanlab to remove noisy pseudo-labeled target samples."""
+        import os
+        mode = os.environ.get("CLEANLAB", "auto").strip().lower()
+        if mode in ("0", "off", "false", "no"):
+            self.cleanlab_disabled = True
+            return
         if self.cleanlab_disabled:
             return
         try:
             import cleanlab
         except ImportError:
-            print("[cleanlab] not installed, skipping")
+            print("[cleanlab] not installed, skipping (set CLEANLAB=0 to silence)")
             self.cleanlab_disabled = True
             return
 

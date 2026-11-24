@@ -2,7 +2,9 @@
 
 1. Run the checkpoint over the unlabeled target patches and collect probabilities.
 2. Estimate the target class prior with the Saerens-Latinne-Decaestecker EM
-   algorithm (only model outputs are used; target GT is never touched).
+   algorithm over the unlabeled target pool.  The standalone CLI below uses
+   the GT-valid mask to build that pool; the locked evaluator only calls
+   em_target_prior() with P2_ALPHA>0 (off in the released results).
 3. Adjust logits:  z' = z + alpha * log(pi_target / pi_source),  pi_source uniform.
 4. Predict and report OA / AA / Kappa / per-class accuracy.
 
