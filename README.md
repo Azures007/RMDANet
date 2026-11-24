@@ -86,12 +86,14 @@ fraction, overrides the fixed 200/class budget).
 
 ## Pseudo-label selection (what the code actually does)
 
-A target sample becomes a pseudo-label only if all of the following hold in the
-current epoch: its softmax confidence passes the per-class threshold derived
-from the running target prior, its top-1/top-2 margin passes the selection
-margin, and the EMA teacher, student and strongly augmented view agree.  A
-class-balanced quota then caps each class and the optional collapse guard can
-veto a batch.
+A target sample becomes a pseudo-label only if, in the current epoch:
+its EMA-teacher probability (blended with the cross-epoch memory) passes the
+per-class confidence threshold derived from the running target prior,
+its unified reliability — the geometric mean of confidence score, EMA/student/
+strong-view agreement and spatial-neighbourhood agreement — passes the
+reliability threshold, and the spatial veto does not fire.  The stable set is
+then further reduced by a clean mask, a class-balanced top-k quota, the
+weak-class quota and the optional collapse guard.
 
 `rmpm_min_age` / `rmpm_min_streak` do **not** gate the main selection: they are
 used only by the maturity statistic and the collapse guard.  `pseudo_margin`
