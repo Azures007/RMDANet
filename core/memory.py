@@ -610,8 +610,9 @@ class ReliabilityPrototypeMemory:
 
         For every predicted class with fewer than ``pseudo_min_per_class``
         accepted samples, fill the gap with the most reliable remaining
-        candidates of that class under slightly relaxed gates.  Only
-        cleanlab-kept samples that already reached ``min_age`` are eligible.
+        candidates of that class under slightly relaxed gates.  Eligible
+        samples are cleanlab-kept ones whose confidence is within 0.03 of the
+        class threshold and whose margin is at least 0.5 * ``pseudo_margin``.
         ``pseudo_min_per_class == 0`` restores the exact previous behaviour.
         """
         if self.pseudo_min_per_class <= 0:

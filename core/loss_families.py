@@ -5,7 +5,7 @@ The training objective of RMPDA-Net is organised into four named loss functions:
     L = L_sup + lambda_1 * L_align + lambda_2 * L_cons + lambda_3 * L_self
 
 Each family is a weighted sum of sub-terms.  The numerical objective is the
-same as the 14 individual terms used by the trainer; this module only provides
+same as the 11 individual terms used by the trainer; this module only provides
 the family-level view used for reporting/ablation, so it does not change the
 optimisation order (and therefore not the accuracy).
 

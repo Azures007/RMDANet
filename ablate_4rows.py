@@ -10,7 +10,7 @@ Rows (``--row``):
 
 Explicit combination:
   --abl-prat 0/1 --abl-pool guided/gap --abl-fusion reliable/bidirectional/off
-  --abl-rmpm 0/1 [--abl-proto 0/1] [--abl-history 0/1] --tag NAME
+  --abl-rmpm 0/1 [--abl-proto 0/1] --tag NAME
 """
 import os
 import sys
@@ -20,12 +20,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "core"))
 import trainer
 
-DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK",
-               "yrd": "YRD_extract/YRD", "shanghai_hangzhou": "Shanghai_Hangzhou"}
-PAVIA_DATA = os.environ.get(
-    "PAVIA_DATA_ROOT",
-    "/root/autodl-tmp/Test_1/PTMDA-Net_ReliabilityCore_Final_Standalone/Datasets",
-)
+DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK"}
 
 ROWS = {
     "base":      dict(prat=0, pool="gap",    fusion="off", rmpm=0),
@@ -75,12 +70,7 @@ def apply_ablate(args):
         args.use_spectral_aux = False
 
     if row["rmpm"]:
-        if row.get("history") is not None:
-            _pseudo = "history"
-        elif _cfg_pseudo in {"history", "off"}:
-            _pseudo = _cfg_pseudo
-        else:
-            _pseudo = "history"
+        _pseudo = _cfg_pseudo if _cfg_pseudo in {"history", "off"} else "history"
         args.pseudo_mode = _pseudo
         args.use_probability_history = _pseudo == "history"
         args.use_prototype_veto = True
@@ -92,9 +82,6 @@ def apply_ablate(args):
             args.use_target_prototypes = bool(row["proto"])
             args.use_prototype_veto = bool(row["proto"])
             args.reliability_weighted_prototype_update = bool(row["proto"])
-        if row.get("history") is not None and not int(row["history"]):
-            args.pseudo_mode = "history"
-            args.use_probability_history = True
     else:
         # RMPM off: no pseudo-label supervision at all (memory may still update,
         # but its labels are never used in the loss).
@@ -123,7 +110,6 @@ def main():
     p.add_argument("--abl-fusion", choices=["reliable", "off", "bidirectional"])
     p.add_argument("--abl-rmpm", type=int, choices=[0, 1])
     p.add_argument("--abl-proto", type=int, choices=[0, 1])
-    p.add_argument("--abl-history", type=int, choices=[0, 1])
     p.add_argument("--dataset", choices=sorted(DATASET_DIR), required=True)
     p.add_argument("--data-root", default=os.environ.get("DATASETS_ROOT", "/root/autodl-tmp/Datasets"))
     p.add_argument("--out-root", default=str(ROOT / "results_ablation_clean"))
@@ -136,7 +122,7 @@ def main():
             raise SystemExit(f"--tag requires explicit: {', '.join('--' + m for m in missing)}")
         cfg = dict(prat=a.abl_prat, pool=a.abl_pool, fusion=a.abl_fusion, rmpm=a.abl_rmpm,
                    drse=(1 if a.abl_drse is None else a.abl_drse),
-                   proto=a.abl_proto, history=a.abl_history)
+                   proto=a.abl_proto)
         run_name = a.tag
     else:
         if not a.row:

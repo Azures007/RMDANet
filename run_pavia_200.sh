@@ -18,7 +18,7 @@ echo "==== teacher: source-supervised MS/S2 spectral experts (200/class) ===="
 $PY -u scripts/make_distill_teacher.py --dataset pavia --data-path "$PAV_PATH" \
   --seed "$SEED" --spc 200 --pct 0 --out "$TEACHER"
 
-TAG="pavia_200_seed${SEED}"
+TAG="pavia_200"
 BASE="results_ablation_clean/pavia/${TAG}_seed${SEED}"
 rm -rf "$BASE"
 

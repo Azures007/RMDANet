@@ -1218,13 +1218,6 @@ def run_epoch(
                 fallback_probability = F.softmax(source_output.logits.detach().float(), dim=1)
                 reliability_batch = memory.empty_batch(fallback_probability)
 
-        # Stage 2: target-domain credibility (no target GT), used as a soft
-        # weight for CORAL / RW-CMM / CCA.  Warm-up keeps w == 1 early on.
-        # STAGE2_GATING=1 -> full signals (conf x view x spatial x proto margin)
-        # STAGE2_GATING=2 -> Stage-2b: prototype margin only, max downweight beta,
-        #                    applied to CORAL + CCA only (not RW-CMM).
-        stage2_weights = None
-
         with autocast_context(device, args.amp):
             metric_loss = source_metric_loss(
                 source_output.features,
@@ -1234,7 +1227,6 @@ def run_epoch(
             )
             if target_adaptation:
                 assert target_output is not None and strong_target_output is not None and teacher_target is not None
-                mixed_aux = source_loss.new_tensor(0.0)
                 pseudo_loss = memory.weighted_pseudo_loss(
                     strong_target_output.logits, reliability_batch
                 )
@@ -1287,7 +1279,6 @@ def run_epoch(
                 ccc_loss = memory.class_conditional_alignment(
                     strong_target_output.features,
                     temperature=float(args.ccc_temperature),
-                    sample_weights=stage2_weights,
                 )
                 # CCC warm-up: 从 0 线性升到 lambda_ccc
                 warm = int(getattr(args, "ccc_warm_epochs", 0))
@@ -1315,7 +1306,6 @@ def run_epoch(
                     _distill_w = float(getattr(args, "_distill_w", 0.0)) * pseudo_ramp
             total_loss = (
                 source_loss
-                + mixed_aux
                 + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
                 + args.lambda_spectral_aux * spectral_aux
                 + args.lambda_source_metric * metric_loss
@@ -1381,11 +1371,6 @@ def run_epoch(
             "unknown": (
                 open_set_unknown.detach()
                 if open_set_unknown is not None
-                else source_loss.new_tensor(0.0)
-            ),
-            "cred_mean": (
-                stage2_weights.mean().detach()
-                if stage2_weights is not None
                 else source_loss.new_tensor(0.0)
             ),
             **{name: value.detach() for name, value in family_totals_map.items()},

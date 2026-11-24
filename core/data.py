@@ -163,12 +163,6 @@ def align_target_bands(
 
 def load_source_scene(data_path: str | Path, name: str = "Houston13", num_classes: int = 7, normalize_mode: str = "l2") -> SceneData:
     root = Path(data_path)
-    # WHU-Hi dataset support
-    if name.lower() in ['longkou', 'honghu']:
-        image = load_whu_image(str(root), name)
-        ground_truth = load_whu_gt(str(root), name, num_classes)
-        image = robust_scene_normalize(image, mode=normalize_mode)
-        return SceneData(image=image, ground_truth=ground_truth)
     image = _read_mat_image(root / f"{name}.mat")
     ground_truth = _read_mat_ground_truth(root / f"{name}_{num_classes}gt.mat")
     if image.shape[:2] != ground_truth.shape:
@@ -181,19 +175,11 @@ def load_source_scene(data_path: str | Path, name: str = "Houston13", num_classe
 
 def load_target_image_only(data_path: str | Path, name: str = "Houston18", normalize_mode: str = "l2") -> SceneData:
     root = Path(data_path)
-    # WHU-Hi dataset support
-    if name.lower() in ['longkou', 'honghu']:
-        image = load_whu_image(str(root), name)
-        image = robust_scene_normalize(image, mode=normalize_mode)
-        return SceneData(image=image, ground_truth=None)
     image = robust_scene_normalize(_read_mat_image(root / f"{name}.mat"), mode=normalize_mode)
     return SceneData(image=image, ground_truth=None)
 
 
 def load_target_ground_truth_only(data_path: str | Path, name: str = "Houston18", num_classes: int = 7) -> np.ndarray:
-    # WHU-Hi dataset support
-    if name.lower() in ['longkou', 'honghu']:
-        return load_whu_gt(str(data_path), name, num_classes)
     return _read_mat_ground_truth(Path(data_path) / f"{name}_{num_classes}gt.mat")
 
 
@@ -454,59 +440,3 @@ def coordinates_from_mask(mask: np.ndarray) -> np.ndarray:
 def labels_at_coordinates(ground_truth: np.ndarray, coordinates: np.ndarray) -> np.ndarray:
     coordinates = np.asarray(coordinates, dtype=np.int64)
     return ground_truth[coordinates[:, 0], coordinates[:, 1]].astype(np.int64)
-
-
-# ========== WHU-Hi Dataset Support ==========
-
-def load_whu_image(data_path: str, scene_name: str) -> np.ndarray:
-    """Load WHU-Hi image (LongKou or HongHu).
-    
-    Returns: (H, W, C) float32 array, unnormalized reflectance.
-    """
-    scene_map = {
-        'longkou': 'LongKou/longkou_image.npy',
-        'honghu': 'HongHu/honghu_image.npy',
-    }
-    if scene_name.lower() not in scene_map:
-        raise ValueError(f"Unknown WHU-Hi scene: {scene_name}. Choose 'longkou' or 'honghu'.")
-    
-    path = Path(data_path) / scene_map[scene_name.lower()]
-    if not path.exists():
-        raise FileNotFoundError(f"WHU-Hi image not found: {path}")
-    
-    image = np.load(path)
-    return image.astype(np.float32)
-
-
-def load_whu_gt(data_path: str, scene_name: str, num_classes: int) -> np.ndarray:
-    """Load WHU-Hi ground truth.
-    
-    Args:
-        num_classes: 9 (shared task) or 10 (LongKou full) or 23 (HongHu full)
-    
-    Returns: (H, W) int array, 0=background, 1-N=classes.
-    """
-    scene_map_9cls = {
-        'longkou': 'LongKou/longkou_gt_9cls.npy',
-        'honghu': 'HongHu/honghu_gt_9cls.npy',
-    }
-    scene_map_full = {
-        'longkou': 'LongKou/longkou_gt.npy',
-        'honghu': 'HongHu/honghu_gt.npy',
-    }
-    
-    scene_name_lower = scene_name.lower()
-    if num_classes == 9:
-        gt_file = scene_map_9cls.get(scene_name_lower)
-    else:
-        gt_file = scene_map_full.get(scene_name_lower)
-    
-    if gt_file is None:
-        raise ValueError(f"Unknown WHU-Hi scene: {scene_name}")
-    
-    path = Path(data_path) / gt_file
-    if not path.exists():
-        raise FileNotFoundError(f"WHU-Hi GT not found: {path}")
-    
-    gt = np.load(path)
-    return gt.astype(np.int64)

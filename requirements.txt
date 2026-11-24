@@ -8,5 +8,6 @@ numpy>=1.23.5,<2.6    # tested: 2.5.5 (scipy prints a <2.3 reminder; runs fine)
 scipy>=1.10           # tested: 1.14.1
 scikit-learn>=1.2     # tested: 1.8.0
 scikit-image>=0.20    # tested: 0.24.0
-PyYAML>=6.0           # tested: 6.0.2
+PyYAML>=6.0
+h5py>=3.8            # MATLAB v7.3 .mat files
 tqdm>=4.60

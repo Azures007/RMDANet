@@ -13,7 +13,7 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 export CUDA_VISIBLE_DEVICES=$GPU
 
-TAG="houston_200_seed${SEED}"
+TAG="houston_200"
 BASE="results_ablation_clean/houston/${TAG}_seed${SEED}"
 rm -rf "$BASE"
 
