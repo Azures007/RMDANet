@@ -7,7 +7,7 @@ afterwards to compute OA/AA/Kappa.  Hyperparameters were selected during
 development while observing target OA — this test-set selection bias is
 disclosed in the Protocol section below.
 
-## Main results (single model, 200 source labels per class)
+## Main results (single model, 200 source labels per class; mean ± std over seeds)
 
 | Dataset | Setting | OA | AA |
 |---|---|---:|---:|
@@ -21,7 +21,7 @@ disclosed in the Protocol section below.
 |---|---|
 | PRAT (phase-reliability-guided amplitude transfer) | `core/prat.py` |
 | DRSE (dual-branch reliability-aware spectral-spatial encoder) | `core/model.py` `DualReliabilityEncoder` |
-| RMPM (reliability-guided multi-prototype memory) | `core/memory.py` `ReliabilityPrototypeMemory` |
+| RMPM (multi-subprototype memory + single-anchor aggregation) | `core/memory.py` `ReliabilityPrototypeMemory` |
 | RCGP (residual center-guided pooling) | `core/model.py` `CenterGuidedPooling` |
 | SS-MASPP (scale-selective micro atrous spatial pyramid) | `core/model.py` `ScaleSelectiveMicroASPP` |
 | CSSE (center spectral-shape encoder) | `core/model.py` `CenterSpectralShapeEncoder` |
@@ -94,12 +94,14 @@ weak-class quota rescue (at 0.5x its value), which is disabled while
 `align_maturity_gate` is false in all released configs, the maturity statistic
 does not gate pseudo-labeling either.
 
-## Prototype memory: scope and limits
+## Prototype memory: multi-subprototype memory + single-anchor aggregation
 
-- RMPM keeps several target sub-prototypes per class but **aggregates them into
-  one class anchor** (support/reliability/stability weighted) for fusion.
-- Prototype refinement is **agreement-gated**: it sharpens predictions that
-  already agree with the classifier and does not correct disagreeing ones.
+- RMPM stores several target sub-prototypes per class (**multi-subprototype
+  memory**) and aggregates them into **one class anchor** (single-anchor
+  aggregation), weighted by support/reliability/stability.
+- The anchor is used as **agreement-gated enhancement**: it sharpens
+  predictions that already agree with the classifier; it does **not** correct
+  disagreeing predictions.
 - `target_stability` is a smoothed **prototype-drift indicator**; with a low
   update rate a slot can look stable simply because it moves little.
 - Sub-prototypes are updated **online per sample**, so results depend on sample
