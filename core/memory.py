@@ -434,7 +434,9 @@ class ReliabilityPrototypeMemory:
         # High-confidence override: not a reliability component, it only lets
         # extremely confident samples bypass the spatial veto (as in the
         # validated 8-component implementation).
-        exceptional = (confidence >= 0.96) & (margin >= 0.22)
+        # max prob >= 0.96 implies margin >= 0.92 over C classes, so the margin
+        # condition is redundant; keep only the confidence condition.
+        exceptional = confidence >= 0.96
         spatial_veto = (
             spatial_support.lt(3.0)
             | (spatial_agreement & spatial_score.ge(0.42))
