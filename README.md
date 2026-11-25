@@ -94,6 +94,22 @@ weak-class quota rescue (at 0.5x its value), which is disabled while
 `align_maturity_gate` is false in all released configs, the maturity statistic
 does not gate pseudo-labeling either.
 
+## Prototype memory: scope and limits
+
+- RMPM keeps several target sub-prototypes per class but **aggregates them into
+  one class anchor** (support/reliability/stability weighted) for fusion.
+- Prototype refinement is **agreement-gated**: it sharpens predictions that
+  already agree with the classifier and does not correct disagreeing ones.
+- `target_stability` is a smoothed **prototype-drift indicator**; with a low
+  update rate a slot can look stable simply because it moves little.
+- Sub-prototypes are updated **online per sample**, so results depend on sample
+  order and seed; reported numbers are multi-seed means.
+- `rmpm=0` removes **pseudo-label supervision** (memory state may still update,
+  but its labels are not used).  RW-CMM / CCC are separate losses and remain
+  active in that ablation.
+- `age` / `streak` are recorded for the maturity statistic only; they are not a
+  hard selection gate.
+
 ## Protocol and disclosures
 
 - Training, pseudo labels, prototype updates and the teacher never read target

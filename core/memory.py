@@ -206,6 +206,8 @@ class ReliabilityPrototypeMemory:
         prototype_label = prototype_probability.argmax(dim=1)
         prototype_confidence = prototype_probability.max(dim=1).values
         agreement = classifier_label.eq(prototype_label).float()
+        # Fusion is gated by agreement: the prototype branch only sharpens
+        # already-consistent predictions, it does not correct disagreements.
         blend = float(max_blend) * torch.sigmoid((prototype_confidence - 0.40) / 0.10)
         blend = blend * agreement
         refined = (1.0 - blend[:, None]) * probabilities + blend[:, None] * prototype_probability
@@ -498,10 +500,11 @@ class ReliabilityPrototypeMemory:
             return
         try:
             import cleanlab
-        except ImportError:
-            print("[cleanlab] not installed, skipping (set CLEANLAB=0 to silence)")
-            self.cleanlab_disabled = True
-            return
+        except ImportError as exc:
+            raise RuntimeError(
+                "[cleanlab] required for the reported clean-mask behaviour; "
+                "install cleanlab==1.0.1 or set CLEANLAB=0 to disable it explicitly"
+            ) from exc
 
         valid_idx = self.valid.nonzero(as_tuple=True)[0]
         if len(valid_idx) < 100:
