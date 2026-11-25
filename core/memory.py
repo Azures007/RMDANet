@@ -440,9 +440,11 @@ class ReliabilityPrototypeMemory:
             | (spatial_agreement & spatial_score.ge(0.42))
             | exceptional
         )
+        # The reliability threshold is not a hard gate here: with confidence,
+        # view agreement and the spatial veto satisfied, reliability is always
+        # above it.  Reliability still ranks samples in the class-balanced quota.
         stable = (
-            (reliability >= self.reliability_threshold)
-            & (confidence >= thresholds)
+            (confidence >= thresholds)
             & agreement
             & spatial_veto
         )

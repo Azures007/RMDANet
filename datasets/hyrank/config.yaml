@@ -44,7 +44,7 @@ uda:
   rwcmm_start_epoch: 25
   rwcmm_warm_epochs: 8
   pseudo_confidence: 0.90
-  reliability_threshold: 0.35
+  reliability_threshold: 0.35  # maturity statistic / quota floor; not a hard selection gate
   pseudo_margin: 0.10  # collapse guard only (0.5x); not a main-selection gate
   pseudo_min_per_class: 0
   lambda_ccc: 0.5

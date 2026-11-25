@@ -79,14 +79,16 @@ fraction, overrides the fixed 200/class budget).
 A target sample becomes a pseudo-label only if, in the current epoch:
 its EMA-teacher probability (blended with the cross-epoch memory) passes the
 per-class confidence threshold derived from the running target prior,
-its unified reliability — the geometric mean of confidence score, EMA/student/
-strong-view agreement and spatial-neighbourhood agreement — passes the
-reliability threshold, and the spatial veto does not fire.  The stable set is
+the EMA/student/strong-view agreement holds, and the spatial veto does not
+fire.  The unified reliability (geometric mean of confidence score, view
+agreement and spatial agreement) is used to rank samples in the class-balanced
+quota, not as an additional hard threshold.  The stable set is
 then further reduced by a clean mask, a class-balanced top-k quota, the
 weak-class quota and the optional collapse guard.
 
-`rmpm_min_age` / `rmpm_min_streak` do **not** gate the main selection: they are
-read only by the maturity statistic.  `pseudo_margin` is used only by the
+`reliability_threshold` is not a hard selection gate either: it is read by the
+maturity statistic (and the weak-class quota floor).  `rmpm_min_age` /
+`rmpm_min_streak` are read only by the maturity statistic.  `pseudo_margin` is used only by the
 weak-class quota rescue (at 0.5x its value), which is disabled while
 `pseudo_min_per_class: 0`.  Since
 `align_maturity_gate` is false in all released configs, the maturity statistic
