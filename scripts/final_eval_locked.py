@@ -367,7 +367,7 @@ def main():
         p2_iters=int(os.environ.get('P2_EM_ITERS','30'))
         p2_smooth=float(os.environ.get('P2_SMOOTH','0.5'))
         p2_floor=float(os.environ.get('P2_FLOOR','0.02'))
-        p2_alpha=float(os.environ.get('P2_ALPHA','0.5'))
+        p2_alpha=float(os.environ.get('P2_ALPHA','0.0'))
         target_prior=em_target_prior(probabilities,source_prior,iterations=p2_iters)
         target_prior=(1.0-p2_smooth)*target_prior+p2_smooth*source_prior
         target_prior=np.clip(target_prior,p2_floor,None);target_prior=target_prior/target_prior.sum()
