@@ -24,6 +24,6 @@ $PY -u ablate_4rows.py --dataset hyrank --seed "$SEED" --gpu 0 --num_workers 2 \
 
 echo "==== single-model evaluation (full image, adaptive smooth) ===="
 env SLIDING_RADIUS=0 EVAL_TEMPERATURE=1.0 GUIDED_FILTER=0 \
-  P2_ALPHA=0 MAJORITY_K=0 ADAPTIVE_SMOOTH=1 \
+  P2_ALPHA=0.5 MAJORITY_K=0 ADAPTIVE_SMOOTH=1 \
   $PY -u scripts/final_eval_locked.py --checkpoint "$BASE/selected_model.pt" \
   --data-path "$HYR_PATH" --output "$BASE/adapt.json" --sliding --confirm-final-eval
