@@ -1445,7 +1445,7 @@ BEST_PROFILES = {
                     use_probability_history=True, distill_w=0.0),
     "hyrank": dict(patch_size=5, pool_center_size=3, pool_alpha_logit=-4.0, epochs=50,
                    source_samples_per_class=200, pseudo_mode="history",
-                   use_probability_history=True, distill_w=0.0),
+                   use_probability_history=True, distill_w=0.5),
 }
 
 
