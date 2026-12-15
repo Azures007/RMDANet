@@ -10,7 +10,7 @@ spectral-teacher distillation term when distillation is enabled); this module on
 the family-level view used for reporting/ablation, so it does not change the
 optimisation order (and therefore not the accuracy).
 
-    L_sup   (multi-view supervision) : source CE + PRAT styled CE + spectral aux CE
+    L_sup   (multi-view supervision) : source CE + RGRAT styled CE + spectral aux CE
     L_align (class-conditional align) : CCC + source metric + CORAL
                                     + reliability-weighted class-mean matching
                                       (linear-kernel MMD form; not DSAN multi-kernel RW-CMM)
@@ -24,7 +24,7 @@ from typing import Mapping
 import torch
 
 FAMILY_MEMBERS: dict[str, tuple[str, ...]] = {
-    "L_sup": ("source_ce", "prat_styled_ce", "spectral_aux_ce"),
+    "L_sup": ("source_ce", "rgrat_styled_ce", "spectral_aux_ce"),
     "L_align": ("ccc", "source_metric", "coral", "rwcmm"),
     "L_cons": ("style_pair", "scale_mi", "teacher_soft"),
     "L_self": ("pseudo_ce",),

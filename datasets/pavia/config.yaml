@@ -1,5 +1,5 @@
 # Pavia: PaviaU -> PaviaC
-# Official setting: PRAT + DRSE + RMPM, patch 5, 200 source labels per class,
+# Official setting: RGRAT + DRSE + RMPM, patch 5, 200 source labels per class,
 # 100 epochs, history pseudo labels, spectral-expert distillation.
 dataset:
   source_name: paviaU
@@ -56,8 +56,8 @@ uda:
   strict_class_balance_strength: 0.0
   use_early_target_adaptation: true
   memory_update_start_epoch: 1
-  prat_style_max: 0.2
-  prat_warm_epochs: 23
+  rgrat_style_max: 0.2
+  rgrat_warm_epochs: 23
   rmpm_class_cap: 24
   rmpm_min_age: 2  # maturity statistic / collapse guard only (not main selection)
   rmpm_min_streak: 2  # maturity statistic / collapse guard only (not main selection)

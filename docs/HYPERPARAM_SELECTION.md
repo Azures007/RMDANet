@@ -9,7 +9,7 @@
 | 归一化方式（L2 vs median） | 对比目标 OA | Pavia 目标 OA（median 严重掉点） |
 | Patch 大小（5 / 7 / 9） | 对比目标 OA | Pavia/Houston/HyRANK 目标 OA |
 | 伪标签路径（history） | 对比目标 OA | 三数据集目标 OA |
-| PRAT 强度 / warmup | 对比目标 OA | 目标 OA |
+| RGRAT 强度 / warmup | 对比目标 OA | 目标 OA |
 | 融合参数（delta、w_max、tau_a、eta） | 对比目标 OA | 目标 OA |
 | 空间邻域半径 / max_neighbors | 对比目标 OA | 目标 OA |
 | 损失项组合（11 项取舍） | 对比目标 OA | 目标 OA |

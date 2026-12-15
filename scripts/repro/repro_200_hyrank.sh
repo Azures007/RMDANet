@@ -37,7 +37,7 @@ for S in $SEEDS; do
     tag="repro_hyrank_200_s${S}"
     echo "[hyrank] train $tag"
     $PY -u ablate_4rows.py --dataset hyrank --seed "$S" --gpu 0 --num_workers 2 \
-        --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional \
+        --abl-drse 1 --abl-rgrat 1 --abl-pool guided --abl-fusion bidirectional \
         --abl-rtml 1 --abl-history 0 \
         --tag "$tag" > "$LOG/${tag}.log" 2>&1
     base="results_ablation_clean/hyrank/${tag}_seed${S}"

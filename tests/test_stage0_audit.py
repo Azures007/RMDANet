@@ -17,7 +17,7 @@ from trainer import audit_runtime_config, effective_config_snapshot  # noqa: E40
 def test_full_row_matches_released_configuration():
     """`--row full` must be the released model: bidirectional fusion + spectral aux."""
     full = ablate_4rows.ROWS["full"]
-    assert full["prat"] == 1
+    assert full["rgrat"] == 1
     assert full["rmpm"] == 1
     assert full["fusion"] == "bidirectional"
 
@@ -27,7 +27,7 @@ def _namespace(**overrides):
         ablation_id="full", run_name="unit_test", source_name="paviaU",
         target_name="paviaC", seed=1237, patch_size=7,
         spectral_fusion_mode="bidirectional", use_spectral_branch=True,
-        use_spectral_aux=True, use_prat=True, pseudo_mode="history",
+        use_spectral_aux=True, use_rgrat=True, pseudo_mode="history",
         use_probability_history=True, pooling_mode="guided", pool_center_size=5,
         pool_alpha_logit=-4.0, epochs=50, steps_per_epoch=40, batch_size=128,
         source_samples_per_class=180, source_train_ratio=0.38,

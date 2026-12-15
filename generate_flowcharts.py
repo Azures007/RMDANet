@@ -3,7 +3,7 @@
 
 Contains 4 slides in standard 16:9 widescreen:
   Slide 1: Overall Framework & Dual-Reliability Architecture
-  Slide 2: Innovation 1 - PRAT (Phase-Reliability-Guided Amplitude Transfer)
+  Slide 2: Innovation 1 - RGRAT (Reliability-Guided Residual Amplitude Transfer)
   Slide 3: Innovation 2 - DRSE Dual-Branch Encoder & Submodules (SS-MASPP, RCGP, CARF)
   Slide 4: Innovation 3 - RMPM Multi-Prototype Memory & Self-Training Pipeline
 """
@@ -219,7 +219,7 @@ def build_slide_1(prs):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_header(slide, "RMPDA-Net: Overall Architecture & Dual-Reliability Framework",
                "CORE FRAMEWORK",
-               "End-to-end UDA pipeline: Amplitude Transfer (PRAT) → Dual-Branch Encoder (DRSE) → Memory & Alignment (RMPM)")
+               "End-to-end UDA pipeline: Amplitude Transfer (RGRAT) → Dual-Branch Encoder (DRSE) → Memory & Alignment (RMPM)")
 
     # 1. Input Hyperspectral Data Section (Left Column)
     draw_card(slide, 0.5, 1.15, 2.5, 3.8, "Input Hyperspectral Data", GRAY_BG, GRAY_BORDER)
@@ -231,9 +231,9 @@ def build_slide_1(prs):
     draw_module(slide, 1.65, 2.65, 1.25, 0.42, "Target HSI", "Unlabeled Xt ∈ ℝ^(B×H×W)", ORANGE_BG, ORANGE_BORDER, title_size=9, sub_size=7.5)
     draw_module(slide, 1.65, 3.17, 1.25, 0.38, "Target Patch", "Patch xt", WHITE, ORANGE_BORDER, title_size=8.5, sub_size=7)
 
-    # PRAT Module Block
-    draw_module(slide, 0.62, 3.82, 2.26, 0.95, "Innovation 1: PRAT Module",
-                "Phase-Reliability Amplitude Transfer\nxs_prat = iFFT2(A_mod, φ_s)\nCalibrates cross-domain spectral style",
+    # RGRAT Module Block
+    draw_module(slide, 0.62, 3.82, 2.26, 0.95, "Innovation 1: RGRAT Module",
+                "Reliability-Guided Residual Amplitude Transfer\nxs_rgrat = iFFT2(A_mod, φ_s)\nCalibrates cross-domain spectral style",
                 ORANGE_BG, ORANGE_BORDER, title_size=9.5, sub_size=7.5)
 
     # 2. Main Encoder: DRSE (Center Section)
@@ -279,7 +279,7 @@ def build_slide_1(prs):
     # 4. Bottom Row Left: Training Objectives (Four Loss Families)
     draw_card(slide, 0.5, 5.15, 5.75, 2.05, "Comprehensive Training Objectives (Four Loss Families)", CORAL_BG, CORAL_BORDER)
     draw_module(slide, 0.62, 5.52, 1.3, 1.5, "1. Supervision L_sup",
-                "• Source CE (L_ce)\n• PRAT Styled CE\n• Spectral Aux CE\nDirect class supervision", WHITE, CORAL_BORDER, title_size=9, sub_size=7.5)
+                "• Source CE (L_ce)\n• RGRAT Styled CE\n• Spectral Aux CE\nDirect class supervision", WHITE, CORAL_BORDER, title_size=9, sub_size=7.5)
     draw_module(slide, 2.02, 5.52, 1.35, 1.5, "2. Alignment L_align",
                 "• CCC (Contrastive)\n• Source Metric Loss\n• CORAL Covariance\n• RW-CMM Mean Match", WHITE, CORAL_BORDER, title_size=9, sub_size=7.5)
     draw_module(slide, 3.47, 5.52, 1.35, 1.5, "3. Consistency L_cons",
@@ -305,13 +305,13 @@ def build_slide_1(prs):
 
 
 # --------------------------------------------------------------------------- #
-# SLIDE 2: INNOVATION 1 - PRAT 细节流程图
+# SLIDE 2: INNOVATION 1 - RGRAT 细节流程图
 # --------------------------------------------------------------------------- #
 def build_slide_2(prs):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_header(slide, "Innovation 1: PRAT (Phase-Reliability-Guided Amplitude Transfer)",
+    add_header(slide, "Innovation 1: RGRAT (Reliability-Guided Residual Amplitude Transfer)",
                "MODULE 1 DETAILS",
-               "Cross-Domain Spectral Amplitude Calibration via Phase-Energy Coherence & Safety Gating (core/prat.py)")
+               "Cross-Domain Spectral Amplitude Calibration via Phase-Energy Coherence & Safety Gating (core/rgrat.py)")
 
     # Step 1: 2D Spatial FFT Decomposition
     draw_card(slide, 0.5, 1.25, 3.8, 5.85, "Step 1: 2D Spatial FFT Decomposition", BLUE_BG, BLUE_BORDER)
@@ -375,7 +375,7 @@ def build_slide_2(prs):
 
     draw_module(slide, 9.55, 3.15, 3.05, 1.25, "Spectrum Reconstruction",
                 "A' = exp( log(As) + G · Δ )\n"
-                "xs_prat = Re( iFFT2( A' · exp(j·φ_s) ) )\n"
+                "xs_rgrat = Re( iFFT2( A' · exp(j·φ_s) ) )\n"
                 "Synthesizes target-styled source patch with:\n"
                 "✓ Target-like spectral amplitude\n"
                 "✓ Original source spatial semantic layout",
@@ -383,12 +383,12 @@ def build_slide_2(prs):
 
     draw_arrow(slide, 11.07, 4.45, 11.07, 4.75, ORANGE_BORDER)
 
-    draw_module(slide, 9.55, 4.75, 3.05, 2.15, "PRAT Loss Formulations",
+    draw_module(slide, 9.55, 4.75, 3.05, 2.15, "RGRAT Loss Formulations",
                 "• Styled Supervision Loss:\n"
-                "  L_style_sup = CE( Net(xs_prat), ys )\n"
+                "  L_style_sup = CE( Net(xs_rgrat), ys )\n"
                 "  Enforces correct classification under target style.\n\n"
                 "• Style Pair Consistency Loss:\n"
-                "  L_pair = || z(xs) - z(xs_prat) ||_2^2\n"
+                "  L_pair = || z(xs) - z(xs_rgrat) ||_2^2\n"
                 "  Enforces representation invariance between original\n"
                 "  and amplitude-transferred views.",
                 WHITE, CORAL_BORDER, title_size=9.5, sub_size=7.5)

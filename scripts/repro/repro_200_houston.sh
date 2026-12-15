@@ -15,7 +15,7 @@ for S in $SEEDS; do
     tag="repro_houston_200_s${S}"
     echo "[houston] train $tag"
     env HOUSTON_BEST=1 $PY -u ablate_4rows.py --dataset houston --seed "$S" --gpu 0 --num_workers 2 \
-        --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 \
+        --abl-drse 1 --abl-rgrat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 \
         --tag "$tag" > "$LOG/${tag}.log" 2>&1
     base="results_ablation_clean/houston/${tag}_seed${S}"
     env SLIDING_RADIUS=0 EVAL_TEMPERATURE=1.0 GUIDED_FILTER=0 P2_ALPHA=0 \

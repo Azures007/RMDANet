@@ -2,14 +2,14 @@
 """Ablation entry: dataset profiles (best config) plus explicit module switches.
 
 Rows (``--row``):
-  base       prat=0 pool=gap     fusion=off           rmpm=0
-  drse       prat=0 pool=guided  fusion=off           rmpm=0
-  prat       prat=1 pool=gap     fusion=off           rmpm=0
-  drse_prat  prat=1 pool=guided  fusion=off           rmpm=0
-  full       prat=1 pool=guided  fusion=bidirectional rmpm=1
+  base       rgrat=0 pool=gap     fusion=off           rmpm=0
+  drse       rgrat=0 pool=guided  fusion=off           rmpm=0
+  rgrat       rgrat=1 pool=gap     fusion=off           rmpm=0
+  drse_rgrat  rgrat=1 pool=guided  fusion=off           rmpm=0
+  full       rgrat=1 pool=guided  fusion=bidirectional rmpm=1
 
 Explicit combination:
-  --abl-prat 0/1 --abl-pool guided/gap --abl-fusion reliable/bidirectional/off
+  --abl-rgrat 0/1 --abl-pool guided/gap --abl-fusion reliable/bidirectional/off
   --abl-rmpm 0/1 [--abl-proto 0/1] --tag NAME
 """
 import os
@@ -23,12 +23,12 @@ import trainer
 DATASET_DIR = {"pavia": "Pavia", "houston": "Houston", "hyrank": "HyRANK"}
 
 ROWS = {
-    "base":      dict(prat=0, pool="gap",    fusion="off", rmpm=0),
-    "drseoff":   dict(prat=0, pool="gap",    fusion="off", rmpm=0, drse=0),
-    "drse":      dict(prat=0, pool="guided", fusion="off", rmpm=0),
-    "prat":      dict(prat=1, pool="gap",    fusion="off", rmpm=0),
-    "drse_prat": dict(prat=1, pool="guided", fusion="off", rmpm=0),
-    "full":      dict(prat=1, pool="guided", fusion="bidirectional", rmpm=1),
+    "base":      dict(rgrat=0, pool="gap",    fusion="off", rmpm=0),
+    "drseoff":   dict(rgrat=0, pool="gap",    fusion="off", rmpm=0, drse=0),
+    "drse":      dict(rgrat=0, pool="guided", fusion="off", rmpm=0),
+    "rgrat":      dict(rgrat=1, pool="gap",    fusion="off", rmpm=0),
+    "drse_rgrat": dict(rgrat=1, pool="guided", fusion="off", rmpm=0),
+    "full":      dict(rgrat=1, pool="guided", fusion="bidirectional", rmpm=1),
 }
 
 _orig_apply = trainer.apply_ablation_profile
@@ -41,7 +41,7 @@ def apply_ablate(args):
     args = _orig_apply(args)
     row = args._ablate_cfg
 
-    args.use_prat = bool(row["prat"])
+    args.use_rgrat = bool(row["rgrat"])
 
     # DRSE as a whole: False removes the spectral branch + reliability fusion
     # (single-branch baseline); True keeps the dual-branch encoder.
@@ -93,8 +93,8 @@ def apply_ablate(args):
         args.use_target_prototypes = False
         args.reliability_weighted_prototype_update = False
         args.adaptive_anchor = False
-    if bool(getattr(args, "disable_prat_flag", False)):
-        args.use_prat = False
+    if bool(getattr(args, "disable_rgrat_flag", False)):
+        args.use_rgrat = False
     return args
 
 
@@ -107,7 +107,7 @@ def main():
     p.add_argument("--tag", default=None, help="custom run name; requires explicit switches")
     p.add_argument("--abl-drse", type=int, choices=[0, 1],
                    help="0 = single-branch (spectral branch + fusion removed); 1 = dual-branch DRSE")
-    p.add_argument("--abl-prat", type=int, choices=[0, 1])
+    p.add_argument("--abl-rgrat", type=int, choices=[0, 1])
     p.add_argument("--abl-pool", choices=["guided", "gap"])
     p.add_argument("--abl-fusion", choices=["reliable", "off", "bidirectional"])
     p.add_argument("--abl-rmpm", type=int, choices=[0, 1])
@@ -118,11 +118,11 @@ def main():
     a = p.parse_args()
 
     if a.tag:
-        missing = [n for n, v in (("prat", a.abl_prat), ("pool", a.abl_pool),
+        missing = [n for n, v in (("rgrat", a.abl_rgrat), ("pool", a.abl_pool),
                                   ("fusion", a.abl_fusion), ("rmpm", a.abl_rmpm)) if v is None]
         if missing:
             raise SystemExit(f"--tag requires explicit: {', '.join('--' + m for m in missing)}")
-        cfg = dict(prat=a.abl_prat, pool=a.abl_pool, fusion=a.abl_fusion, rmpm=a.abl_rmpm,
+        cfg = dict(rgrat=a.abl_rgrat, pool=a.abl_pool, fusion=a.abl_fusion, rmpm=a.abl_rmpm,
                    drse=(1 if a.abl_drse is None else a.abl_drse),
                    proto=a.abl_proto)
         run_name = a.tag

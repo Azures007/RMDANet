@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Generate 100% exact, fully editable PPTX flowcharts for RMPDA-Net.
 
 Reconstructs the two uploaded reference images with pixel-level layout matching:
@@ -22,8 +22,8 @@ ASSET_DIR = Path("extracted_assets")
 # --------------------------------------------------------------------------- #
 # Badges & Headers
 CLR_NAVY_TITLE = RGBColor(16, 53, 93)        # #10355D Dark Blue Header
-CLR_BLUE_BADGE = RGBColor(43, 108, 176)      # #2B6CB0 PRAT/RMPM Pill Badge
-CLR_GREEN_BADGE = RGBColor(56, 115, 60)      # #38733C PRAT Green Badge
+CLR_BLUE_BADGE = RGBColor(43, 108, 176)      # #2B6CB0 RGRAT/RMPM Pill Badge
+CLR_GREEN_BADGE = RGBColor(56, 115, 60)      # #38733C RGRAT Green Badge
 CLR_PURPLE_BADGE = RGBColor(112, 48, 160)    # #7030A0 RMPM Purple Badge
 CLR_KEY_CHEVRON = RGBColor(27, 54, 93)       # #1B365D Bottom ribbon chevron
 
@@ -179,12 +179,12 @@ def build_fig1(prs):
     add_image(slide, ASSET_DIR / "test_tgt_cube.png", 20, 310, 68, 72)
     draw_box(slide, 18, 388, 72, 28, "xt", bg_color=WHITE, border_color=CLR_PEACH_BORDER, font_size=9.5, is_bold=True)
 
-    # 3. Top Container: PRAT
+    # 3. Top Container: RGRAT
     draw_container(slide, 110, 44, 595, 168)
-    draw_pill(slide, 130, 52, 60, 22, "PRAT", bg_color=CLR_BLUE_BADGE)
-    draw_text(slide, 205, 52, 330, 22, "Phase-Reliability-guided Residual Amplitude Transfer", font_size=10, is_bold=True, is_italic=True, text_color=CLR_NAVY_TITLE, align=PP_ALIGN.LEFT)
+    draw_pill(slide, 130, 52, 60, 22, "RGRAT", bg_color=CLR_BLUE_BADGE)
+    draw_text(slide, 205, 52, 330, 22, "Reliability-Guided Residual Amplitude Transfer", font_size=10, is_bold=True, is_italic=True, text_color=CLR_NAVY_TITLE, align=PP_ALIGN.LEFT)
 
-    # PRAT Inputs
+    # RGRAT Inputs
     add_image(slide, ASSET_DIR / "test_xs_patch.png", 142, 80, 38, 38)
     draw_box(slide, 142, 120, 38, 20, "xs", bg_color=WHITE, border_color=CLR_BLUE_BORDER, font_size=9)
     add_image(slide, ASSET_DIR / "test_xt_patch.png", 142, 145, 38, 38)
@@ -228,7 +228,7 @@ def build_fig1(prs):
     draw_arrow(slide, 380, 88, 595, 128, CLR_SRC_ARROW)
 
     # Styled Source Output
-    draw_text(slide, 630, 82, 68, 24, "styled source\nxs_prat", font_size=8.5, is_bold=True, text_color=CLR_NAVY_TITLE)
+    draw_text(slide, 630, 82, 68, 24, "styled source\nxs_rgrat", font_size=8.5, is_bold=True, text_color=CLR_NAVY_TITLE)
     add_image(slide, ASSET_DIR / "test_styled_patch.png", 638, 110, 48, 50)
     draw_arrow(slide, 628, 135, 638, 135, CLR_SRC_ARROW)
 
@@ -238,7 +238,7 @@ def build_fig1(prs):
 
     # Inputs into Student
     draw_box(slide, 142, 252, 28, 18, "xs", bg_color=WHITE, border_color=CLR_BLUE_BORDER, font_size=8)
-    draw_box(slide, 142, 278, 38, 18, "xs_prat", bg_color=WHITE, border_color=CLR_BLUE_BORDER, font_size=8)
+    draw_box(slide, 142, 278, 38, 18, "xs_rgrat", bg_color=WHITE, border_color=CLR_BLUE_BORDER, font_size=8)
     draw_box(slide, 142, 314, 28, 18, "xt_w", bg_color=WHITE, border_color=CLR_PEACH_BORDER, font_size=8)
     draw_box(slide, 142, 348, 28, 18, "xt_s", bg_color=WHITE, border_color=CLR_PEACH_BORDER, font_size=8)
 
@@ -356,7 +356,7 @@ def build_fig1(prs):
 
     # 4 Loss Cards
     losses = [
-        ("L_sup", "source CE + PRAT styled CE\n+ spectral aux CE", 228, 462, 140),
+        ("L_sup", "source CE + RGRAT styled CE\n+ spectral aux CE", 228, 462, 140),
         ("L_align", "CCC + source metric\n+ CORAL + RW-CMM", 374, 462, 132),
         ("L_cons", "style pair + scale MI\n+ teacher soft consistency", 512, 462, 148),
         ("L_self", "weighted pseudo CE", 666, 462, 126),
@@ -408,11 +408,11 @@ def build_fig2(prs):
     draw_line(slide, 745, 22, 770, 22, CLR_BLUE_BADGE, line_width=2.5)
 
     # ----------------------------------------------------------------------- #
-    # ROW 1: PRAT
+    # ROW 1: RGRAT
     # ----------------------------------------------------------------------- #
     draw_container(slide, 8, 40, 1008, 172)
-    draw_pill(slide, 20, 46, 68, 22, "PRAT", bg_color=CLR_GREEN_BADGE, font_size=10)
-    draw_text(slide, 98, 46, 260, 22, "相位可靠性引导残差幅度迁移", font_size=10.5, is_bold=True, text_color=CLR_NAVY_TITLE, align=PP_ALIGN.LEFT)
+    draw_pill(slide, 20, 46, 68, 22, "RGRAT", bg_color=CLR_GREEN_BADGE, font_size=10)
+    draw_text(slide, 98, 46, 260, 22, "可靠性引导的残差幅度迁移", font_size=10.5, is_bold=True, text_color=CLR_NAVY_TITLE, align=PP_ALIGN.LEFT)
 
     # Inputs S & T
     draw_box(slide, 25, 82, 58, 22, "S (source)", bg_color=CLR_BLUE_BG, border_color=CLR_BLUE_BORDER, font_size=8)
@@ -472,7 +472,7 @@ def build_fig2(prs):
     add_image(slide, ASSET_DIR / "im2_s_prime_clean.png", 926, 92, 45, 55)
 
     # Note at bottom
-    draw_pill(slide, 255, 190, 520, 18, "Note: PRAT preserves the source phase while transferring only safe low-frequency target style.", bg_color=CLR_BLUE_CARD, text_color=CLR_NAVY_TITLE, font_size=8, is_bold=False, border_color=CLR_BLUE_BORDER)
+    draw_pill(slide, 255, 190, 520, 18, "Note: RGRAT preserves the source phase while transferring only safe low-frequency target style.", bg_color=CLR_BLUE_CARD, text_color=CLR_NAVY_TITLE, font_size=8, is_bold=False, border_color=CLR_BLUE_BORDER)
 
     # ----------------------------------------------------------------------- #
     # ROW 2: DRSE
@@ -635,7 +635,7 @@ def build_fig2(prs):
     # ----------------------------------------------------------------------- #
     draw_pill(slide, 8, 508, 150, 28, "Key contributions", bg_color=CLR_KEY_CHEVRON, text_color=WHITE, font_size=10, is_bold=True)
 
-    draw_pill(slide, 165, 508, 150, 28, "PRAT for safe style transfer", bg_color=CLR_GREEN_BG, text_color=CLR_TEXT_DARK, font_size=8, border_color=CLR_GREEN_BORDER)
+    draw_pill(slide, 165, 508, 150, 28, "RGRAT for safe style transfer", bg_color=CLR_GREEN_BG, text_color=CLR_TEXT_DARK, font_size=8, border_color=CLR_GREEN_BORDER)
     draw_pill(slide, 322, 508, 155, 28, "SS-MASPP for adaptive\nscale selection", bg_color=CLR_YELLOW_BG, text_color=CLR_TEXT_DARK, font_size=8, border_color=CLR_YELLOW_BORDER)
     draw_pill(slide, 484, 508, 155, 28, "RCGP for center-aware\npooling", bg_color=CLR_PEACH_BG, text_color=CLR_TEXT_DARK, font_size=8, border_color=CLR_PEACH_BORDER)
     draw_pill(slide, 646, 508, 155, 28, "CARF for reliability\nfusion", bg_color=CLR_PURPLE_BG, text_color=CLR_TEXT_DARK, font_size=8, border_color=CLR_PURPLE_BORDER)

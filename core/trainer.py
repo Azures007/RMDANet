@@ -33,7 +33,7 @@ from data import (
 )
 from memory import ReliabilityPrototypeMemory
 from model import DualReliabilityEncoder, ModelOutput
-from prat import PhaseReliabilityResidualAmplitudeTransfer
+from rgrat import ReliabilityGuidedResidualAmplitudeTransfer
 from loss_families import family_totals
 from v71_controls import (reliability_rwcmm, maturity_snapshot, independent_spectral_view,
                           js_agreement)
@@ -146,10 +146,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Strict pseudo-label class balancing (target side)",
     )
     parser.add_argument(
-        "--disable_prat_flag",
+        "--disable_rgrat_flag",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Disable PRAT for every dataset.",
+        help="Disable RGRAT for every dataset.",
     )
 
     parser.add_argument(
@@ -158,15 +158,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Enable the running pseudo-class collapse guard.",
     )
-    parser.add_argument("--prat_style_max", type=float, default=0.64)
-    parser.add_argument("--prat_warm_epochs", type=int, default=55)
-    parser.add_argument("--prat_ema_momentum", type=float, default=0.96)
-    parser.add_argument("--prat_low_frequency_ratio", type=float, default=0.34)
-    parser.add_argument("--prat_amplitude_temperature", type=float, default=0.80)
-    parser.add_argument("--prat_energy_temperature", type=float, default=0.65)
-    parser.add_argument("--prat_delta_clip", type=float, default=1.25)
-    parser.add_argument("--prat_reference_mad_clip", type=float, default=3.0)
-    parser.add_argument("--prat_reference_update_interval", type=int, default=4)
+    parser.add_argument("--rgrat_style_max", type=float, default=0.64)
+    parser.add_argument("--rgrat_warm_epochs", type=int, default=55)
+    parser.add_argument("--rgrat_ema_momentum", type=float, default=0.96)
+    parser.add_argument("--rgrat_low_frequency_ratio", type=float, default=0.34)
+    parser.add_argument("--rgrat_amplitude_temperature", type=float, default=0.80)
+    parser.add_argument("--rgrat_energy_temperature", type=float, default=0.65)
+    parser.add_argument("--rgrat_delta_clip", type=float, default=1.25)
+    parser.add_argument("--rgrat_reference_mad_clip", type=float, default=3.0)
+    parser.add_argument("--rgrat_reference_update_interval", type=int, default=4)
 
     parser.add_argument("--pseudo_start_epoch", type=int, default=80)
     parser.add_argument("--pseudo_warm_epochs", type=int, default=80)
@@ -227,15 +227,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 ABLATION_DESCRIPTIONS: dict[str, str] = {
     "main_base": "Source-only stable spectral-spatial encoder",
-    "main_prat": "Source supervision plus PRAT, without target self-training",
-    "main_ema_st": "PRAT plus current-epoch EMA pseudo-label self-training",
-    "main_reliability": "PRAT plus cross-epoch unified reliability, without prototypes/guard/spatial",
+    "main_rgrat": "Source supervision plus RGRAT, without target self-training",
+    "main_ema_st": "RGRAT plus current-epoch EMA pseudo-label self-training",
+    "main_reliability": "RGRAT plus cross-epoch unified reliability, without prototypes/guard/spatial",
     "full": "Complete RMPDA-Net model",
-    "prat_off_fulladapt": "Full high-level adaptation without PRAT",
-    "prat_fixed": "Fixed low-frequency residual amplitude transfer",
-    "prat_phase": "Phase-coherence gated residual transfer",
-    "prat_phase_energy": "Phase and energy gated residual transfer",
-    "prat_replace": "Hard low-frequency amplitude replacement",
+    "rgrat_off_fulladapt": "Full high-level adaptation without RGRAT",
+    "rgrat_fixed": "Fixed low-frequency residual amplitude transfer",
+    "rgrat_phase": "Phase-coherence gated residual transfer",
+    "rgrat_phase_energy": "Phase and energy gated residual transfer",
+    "rgrat_replace": "Hard low-frequency amplitude replacement",
     "rel_no_prob_history": "Full model without probability-history labels",
     "rel_no_proto_veto": "Full model without source-prototype reliability/veto",
     "proto_source_only": "RMPM with source anchors only",
@@ -282,8 +282,8 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
         raise ValueError(f"Unknown ablation_id={args.ablation_id!r}. Available: {available}")
 
     # Complete-model defaults. Profiles below only change the studied mechanism.
-    args.use_prat = True
-    args.prat_mode = "full"
+    args.use_rgrat = True
+    args.rgrat_mode = "full"
     args.pseudo_mode = "history"  # off | history
     args.use_probability_history = True
     args.use_prototype_veto = False
@@ -298,11 +298,11 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
 
     profile = args.ablation_id
     if profile == "main_base":
-        args.use_prat = False
+        args.use_rgrat = False
         args.pseudo_mode = "off"
         args.use_prototype_veto = False
         args.use_target_prototypes = False
-    elif profile == "main_prat":
+    elif profile == "main_rgrat":
         args.pseudo_mode = "off"
         args.use_prototype_veto = False
         args.use_target_prototypes = False
@@ -313,10 +313,10 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     elif profile == "main_reliability":
         args.use_prototype_veto = False
         args.use_target_prototypes = False
-    elif profile == "prat_off_fulladapt":
-        args.use_prat = False
-    elif profile in {"prat_fixed", "prat_phase", "prat_phase_energy", "prat_replace"}:
-        args.prat_mode = profile.removeprefix("prat_")
+    elif profile == "rgrat_off_fulladapt":
+        args.use_rgrat = False
+    elif profile in {"rgrat_fixed", "rgrat_phase", "rgrat_phase_energy", "rgrat_replace"}:
+        args.rgrat_mode = profile.removeprefix("rgrat_")
     elif profile == "rel_no_prob_history":
         args.use_probability_history = False
     elif profile == "rel_no_proto_veto":
@@ -355,14 +355,14 @@ def apply_ablation_profile(args: argparse.Namespace) -> argparse.Namespace:
     elif profile == "spectral_average":
         args.spectral_fusion_mode = "average"
 
-    if bool(getattr(args, "disable_prat_flag", False)):
-        args.use_prat = False
+    if bool(getattr(args, "disable_rgrat_flag", False)):
+        args.use_rgrat = False
 
 
     return args
 
 
-def zero_prat_metadata(source: torch.Tensor) -> dict[str, torch.Tensor]:
+def zero_rgrat_metadata(source: torch.Tensor) -> dict[str, torch.Tensor]:
     batch = source.size(0)
     zeros = source.new_zeros(batch)
     return {
@@ -1021,7 +1021,7 @@ def run_epoch(
     args: argparse.Namespace,
     student: DualReliabilityEncoder,
     teacher: DualReliabilityEncoder,
-    prat: PhaseReliabilityResidualAmplitudeTransfer,
+    rgrat: ReliabilityGuidedResidualAmplitudeTransfer,
     memory: ReliabilityPrototypeMemory,
     source_loader: data.DataLoader,
     target_loader: data.DataLoader,
@@ -1074,8 +1074,8 @@ def run_epoch(
     maturity_factor = (min(1.0, snapshot['maturity'] / max(1e-6, args.alignment_maturity_min_value))
         if args.align_maturity_gate else 1.0)
     style_strength = (
-        args.prat_style_max * cosine_ramp(epoch, 1, args.prat_warm_epochs)
-        if args.use_prat else 0.0
+        args.rgrat_style_max * cosine_ramp(epoch, 1, args.rgrat_warm_epochs)
+        if args.use_rgrat else 0.0
     )
 
     for source_x, source_y in source_loader:
@@ -1091,11 +1091,11 @@ def run_epoch(
         target_ids = target_ids.to(device, non_blocking=True)
 
         with torch.no_grad():
-            if args.use_prat:
-                styled_source, prat_metadata = prat(source_x, target_x, style_strength)
+            if args.use_rgrat:
+                styled_source, rgrat_metadata = rgrat(source_x, target_x, style_strength)
             else:
                 styled_source = source_x
-                prat_metadata = zero_prat_metadata(source_x)
+                rgrat_metadata = zero_rgrat_metadata(source_x)
 
             teacher_target = None
             teacher_probability = None
@@ -1112,7 +1112,7 @@ def run_epoch(
         optimizer.zero_grad(set_to_none=True)
         with autocast_context(device, args.amp):
             source_output = student(source_x)
-            styled_output = student(styled_source) if args.use_prat else source_output
+            styled_output = student(styled_source) if args.use_rgrat else source_output
             target_output = student(target_x) if target_adaptation else None
             strong_target_output = student(strong_target) if target_adaptation else None
 
@@ -1128,14 +1128,14 @@ def run_epoch(
                     source_y,
                     weight=class_weights,
                     label_smoothing=args.label_smoothing,
-                ) if args.use_prat else source_loss.new_tensor(0.0)
+                ) if args.use_rgrat else source_loss.new_tensor(0.0)
             )
             if args.use_spectral_aux and source_output.spectral_logits is not None:
                 spectral_terms = [
                     F.cross_entropy(source_output.context_logits, source_y, weight=class_weights),
                     F.cross_entropy(source_output.spectral_logits, source_y, weight=class_weights),
                 ]
-                if args.use_prat:
+                if args.use_rgrat:
                     spectral_terms.extend([
                         F.cross_entropy(styled_output.context_logits, source_y, weight=class_weights),
                         F.cross_entropy(styled_output.spectral_logits, source_y, weight=class_weights),
@@ -1144,17 +1144,17 @@ def run_epoch(
             else:
                 spectral_aux = source_loss.new_tensor(0.0)
 
-            if args.use_prat:
+            if args.use_rgrat:
                 transfer_weight = (
-                    prat_metadata["sample_reliability"].to(device)
-                    * (prat_metadata["sample_transfer"].to(device) + 0.01).sqrt()
+                    rgrat_metadata["sample_reliability"].to(device)
+                    * (rgrat_metadata["sample_transfer"].to(device) + 0.01).sqrt()
                 ).clamp_min(1e-4)
                 pair_loss, _ = style_pair_loss(source_output, styled_output, transfer_weight)
             else:
                 pair_loss = source_loss.new_tensor(0.0)
 
             scale_inputs = [source_output.scale_weights]
-            if args.use_prat:
+            if args.use_rgrat:
                 scale_inputs.append(styled_output.scale_weights)
             if target_adaptation and target_output is not None:
                 if args.include_target_scale_mi:
@@ -1167,11 +1167,11 @@ def run_epoch(
         with torch.no_grad():
             prototype_features = [source_output.features.detach()]
             prototype_labels = [source_y]
-            if args.use_prat:
+            if args.use_rgrat:
                 prototype_features.append(styled_output.features.detach())
                 prototype_labels.append(source_y)
             prototype_logits = [source_output.logits.detach()]
-            if args.use_prat:
+            if args.use_rgrat:
                 prototype_logits.append(styled_output.logits.detach())
             memory.update_source_prototypes(
                 torch.cat(prototype_features, dim=0),
@@ -1298,10 +1298,10 @@ def run_epoch(
                     _distill_w = float(getattr(args, "_distill_w", 0.0)) * pseudo_ramp
             total_loss = (
                 source_loss
-                + (args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision
+                + (args.lambda_style_supervision if args.use_rgrat else 0.0) * styled_supervision
                 + args.lambda_spectral_aux * spectral_aux
                 + args.lambda_source_metric * metric_loss
-                + (args.lambda_style_pair if args.use_prat else 0.0) * pair_loss
+                + (args.lambda_style_pair if args.use_rgrat else 0.0) * pair_loss
                 + args.lambda_scale_mi * scale_mi
                 + effective_coral_lambda * coral_term
                 + effective_rwcmm_lambda * rwcmm_term
@@ -1317,13 +1317,13 @@ def run_epoch(
             if epoch in (1, args.epochs):
                 family_values = {
                     "source_ce": source_loss.detach(),
-                    "prat_styled_ce": ((args.lambda_style_supervision if args.use_prat else 0.0) * styled_supervision).detach(),
+                    "rgrat_styled_ce": ((args.lambda_style_supervision if args.use_rgrat else 0.0) * styled_supervision).detach(),
                     "spectral_aux_ce": (args.lambda_spectral_aux * spectral_aux).detach(),
                     "ccc": (ccc_lambda * ccc_loss).detach(),
                     "source_metric": (args.lambda_source_metric * metric_loss).detach(),
                     "coral": (effective_coral_lambda * coral_term).detach(),
                     "rwcmm": (effective_rwcmm_lambda * rwcmm_term).detach(),
-                    "style_pair": ((args.lambda_style_pair if args.use_prat else 0.0) * pair_loss).detach(),
+                    "style_pair": ((args.lambda_style_pair if args.use_rgrat else 0.0) * pair_loss).detach(),
                     "scale_mi": (args.lambda_scale_mi * scale_mi).detach(),
                     "teacher_soft": (pseudo_ramp * soft_lambda * teacher_losses["soft"]).detach(),
                     "pseudo_ce": (pseudo_ramp * args.lambda_pseudo * pseudo_loss).detach(),
@@ -1353,7 +1353,7 @@ def run_epoch(
             "scale_mi": scale_mi.detach(),
             "selected": reliability_batch.stable_mask.float().mean().detach(),
             "reliability": reliability_batch.reliability.mean().detach(),
-            "transfer": prat_metadata["mean_transfer"].detach(),
+            "transfer": rgrat_metadata["mean_transfer"].detach(),
             "rwcmm": rwcmm_term.detach(),
             "ccc": ccc_loss.detach(),
             "maturity": source_loss.new_tensor(snapshot['maturity']),
@@ -1391,7 +1391,7 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         "spectral_fusion_mode": str(getattr(args, "spectral_fusion_mode", "")),
         "use_spectral_branch": bool(getattr(args, "use_spectral_branch", True)),
         "use_spectral_aux": bool(getattr(args, "use_spectral_aux", False)),
-        "use_prat": bool(getattr(args, "use_prat", False)),
+        "use_rgrat": bool(getattr(args, "use_rgrat", False)),
         "pseudo_mode": str(getattr(args, "pseudo_mode", "")),
         "use_probability_history": bool(getattr(args, "use_probability_history", False)),
         "pooling_mode": str(getattr(args, "pooling_mode", "")),
@@ -1406,7 +1406,7 @@ def effective_config_snapshot(args: argparse.Namespace) -> dict[str, Any]:
         "loss_lambdas": {key: float(getattr(args, key, 0.0)) for key in lambda_keys},
         "switches": {
             key: bool(getattr(args, key, False))
-            for key in ("use_ema_teacher", "use_prat")
+            for key in ("use_ema_teacher", "use_rgrat")
         },
         "noop_switches_requested": dict(
             getattr(args, "requested_noop_switches", {})
@@ -1525,8 +1525,8 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
 
     if bool(getattr(args, "pseudo_balance_flag", False)):
         print("[config] pseudo balance ON")
-    if bool(getattr(args, "disable_prat_flag", False)):
-        print("[config] PRAT OFF")
+    if bool(getattr(args, "disable_rgrat_flag", False)):
+        print("[config] RGRAT OFF")
     if bool(getattr(args, "collapse_guard_flag", False)):
         print("[config] collapse guard ON")
 
@@ -1558,17 +1558,17 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     for parameter in teacher.parameters():
         parameter.requires_grad_(False)
 
-    prat = PhaseReliabilityResidualAmplitudeTransfer(
+    rgrat = ReliabilityGuidedResidualAmplitudeTransfer(
         bands=loaders["bands"],
         patch_size=args.patch_size,
-        ema_momentum=args.prat_ema_momentum,
-        low_frequency_ratio=args.prat_low_frequency_ratio,
-        amplitude_temperature=args.prat_amplitude_temperature,
-        energy_temperature=args.prat_energy_temperature,
-        delta_clip=args.prat_delta_clip,
-        mad_clip=args.prat_reference_mad_clip,
-        reference_update_interval=args.prat_reference_update_interval,
-        mode=args.prat_mode,
+        ema_momentum=args.rgrat_ema_momentum,
+        low_frequency_ratio=args.rgrat_low_frequency_ratio,
+        amplitude_temperature=args.rgrat_amplitude_temperature,
+        energy_temperature=args.rgrat_energy_temperature,
+        delta_clip=args.rgrat_delta_clip,
+        mad_clip=args.rgrat_reference_mad_clip,
+        reference_update_interval=args.rgrat_reference_update_interval,
+        mode=args.rgrat_mode,
     ).to(device)
     memory = ReliabilityPrototypeMemory(
         num_samples=loaders["target_samples"],
@@ -1651,7 +1651,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             args=args,
             student=student,
             teacher=teacher,
-            prat=prat,
+            rgrat=rgrat,
             memory=memory,
             source_loader=loaders["source_loader"],
             target_loader=loaders["target_loader"],
@@ -1816,7 +1816,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 args=args,
                 student=student,
                 teacher=teacher,
-                prat=prat,
+                rgrat=rgrat,
                 memory=memory,
                 source_loader=loaders["source_loader"],
                 target_loader=loaders["target_loader"],
@@ -1880,7 +1880,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     torch.save(
         {
             "model": state_dict_to_cpu(teacher),
-            "prat": {name: tensor.detach().cpu() for name, tensor in prat.state_dict().items()},
+            "rgrat": {name: tensor.detach().cpu() for name, tensor in rgrat.state_dict().items()},
             "prototype_summary": {
                 "target_prior": memory.target_prior.detach().cpu(),
                 "source_prototypes": memory.source_prototypes.detach().cpu(),

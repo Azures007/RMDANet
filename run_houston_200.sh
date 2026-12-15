@@ -20,7 +20,7 @@ rm -rf "$BASE"
 echo "==== train: HOUSTON_BEST profile (history, no distillation) ===="
 HOUSTON_BEST=1 \
 $PY -u ablate_4rows.py --dataset houston --seed "$SEED" --gpu 0 --num_workers 2 \
-  --abl-drse 1 --abl-prat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 --tag "$TAG"
+  --abl-drse 1 --abl-rgrat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 --tag "$TAG"
 
 echo "==== single-model evaluation (full image, adaptive smooth) ===="
 env SLIDING_RADIUS=0 EVAL_TEMPERATURE=1.0 GUIDED_FILTER=0 \

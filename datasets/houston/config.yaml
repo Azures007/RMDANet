@@ -1,5 +1,5 @@
 # Houston: Houston13 -> Houston18
-# Official setting: PRAT + DRSE + RMPM, patch 7, 200 source labels per class,
+# Official setting: RGRAT + DRSE + RMPM, patch 7, 200 source labels per class,
 # 50 epochs, history pseudo labels, no distillation.
 dataset:
   source_name: Houston13
@@ -56,8 +56,8 @@ uda:
   strict_class_balance_strength: 0.0
   use_early_target_adaptation: true
   memory_update_start_epoch: 1
-  prat_style_max: 0.64
-  prat_warm_epochs: 23
+  rgrat_style_max: 0.64
+  rgrat_warm_epochs: 23
   rmpm_class_cap: 24
   rmpm_min_age: 2  # maturity statistic / collapse guard only (not main selection)
   rmpm_min_streak: 2  # maturity statistic / collapse guard only (not main selection)

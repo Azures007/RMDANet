@@ -19,7 +19,7 @@ disclosed in the Protocol section below.
 
 | Module | Code |
 |---|---|
-| PRAT (phase-reliability-guided amplitude transfer) | `core/prat.py` |
+| RGRAT (reliability-guided residual amplitude transfer) | `core/rgrat.py` |
 | DRSE (dual-branch reliability-aware spectral-spatial encoder) | `core/model.py` `DualReliabilityEncoder` |
 | RMPM (multi-subprototype memory + single-anchor aggregation) | `core/memory.py` `ReliabilityPrototypeMemory` |
 | RCGP (residual center-guided pooling) | `core/model.py` `CenterGuidedPooling` |
@@ -162,7 +162,7 @@ because the reported numbers were produced with these choices.
 
 ```
 ablate_4rows.py            training/eval entry (module switches, profiles)
-core/                      model, data, memory, losses, PRAT, trainer
+core/                      model, data, memory, losses, RGRAT, trainer
 datasets/*/config.yaml     per-dataset settings
 scripts/                   locked evaluator, spectral teacher builder
 baselines/                 comparison methods (simplified re-implementations)
