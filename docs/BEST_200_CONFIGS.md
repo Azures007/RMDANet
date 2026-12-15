@@ -64,4 +64,4 @@
 
 | 日期 | 改动 |
 |---|---|
-| 2026-11-30 | `BEST_PROFILES["hyrank"]["distill_w"]` 由 0.0 改为 **0.5**；`run_hyrank_200.sh` 增加 teacher 生成与 `DISTILL_TEACHER`/`DISTILL_W` 传递 |
+| 2026-11-30 | `BEST_PROFILES["hyrank"]["distill_w"]` 由 0.0 改为 **0.5**；`run_hyrank_200.sh` 增加 teacher 生成（`teacher_hyrank_s{seed}.npz`，由 HYRANK_BEST profile 自动加载） |

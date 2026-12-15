@@ -21,22 +21,18 @@ bash scripts/repro/repro_200_houston.sh        # 8 seeds 1237..1251
 # expected mean 80.05 +- 0.71
 ```
 
-## HyRANK (200/class, CURRENT pseudo labels, no distillation)
+## HyRANK (200/class, history, distillation)
 
-This recipe needs the pre-cleanup code (`48c99f4`), because the `current`
-pseudo-label path no longer exists in the cleaned tree.
+Use the top-level script `run_hyrank_200.sh` (the legacy
+`scripts/repro/repro_200_hyrank.sh` targeted commit `48c99f4` and has been
+removed).  It generates `teacher_hyrank_s<seed>.npz` with
+`scripts/make_distill_teacher.py`; the `HYRANK_BEST` profile
+(`distill_w=0.5`) loads it automatically.
 
 ```bash
-git worktree add /tmp/v7old 48c99f4            # in the original repository
-export OLD_CODE=/tmp/v7old
 export HYR_PATH=/path/to/HyRANK
-bash scripts/repro/repro_200_hyrank.sh         # seed 1239
-# expected: OA 64.97, AA 65.81, Kappa 0.5813
+bash run_hyrank_200.sh <seed>
 ```
-
-The script temporarily edits the old code's HyRANK config to the historical
-values (`source_samples_per_class: 200`, `pool_alpha_logit: -4.0`,
-`pseudo_mode: current`) and restores it on exit.
 
 ## Why these specific values matter
 
@@ -44,7 +40,7 @@ values (`source_samples_per_class: 200`, `pool_alpha_logit: -4.0`,
 |---|---|---|---|---|
 | Pavia | 200 | history | yes (200-label teacher) | 0 |
 | Houston | 200 | history | no | 0 |
-| HyRANK | 200 | **current** | no | 0 |
+| HyRANK | 200 | history | yes (200-label teacher) | 0 |
 
 The historical `prior_calib: True` field in old `adapt.json` files was
 hard-coded metadata; the run scripts always passed `P2_ALPHA=0`.

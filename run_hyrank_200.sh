@@ -23,7 +23,7 @@ BASE="results_ablation_clean/hyrank/${TAG}_seed${SEED}"
 rm -rf "$BASE"
 
 echo "==== train: HYRANK_BEST profile (history + distillation 0.5) ===="
-DISTILL_TEACHER="$PWD/$TEACHER" DISTILL_W=0.5 HYRANK_BEST=1 \
+HYRANK_BEST=1 \
 $PY -u ablate_4rows.py --dataset hyrank --seed "$SEED" --gpu 0 --num_workers 2 \
   --abl-drse 1 --abl-rgrat 1 --abl-pool guided --abl-fusion bidirectional --abl-rmpm 1 --tag "$TAG"
 
